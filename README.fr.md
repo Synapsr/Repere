@@ -43,21 +43,21 @@ Repère est une alternative open source indépendante pour le cas d'usage de ret
 
 ## Fonctionnalités
 
-|                               | Ce que vous pouvez faire                                                                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **Espaces de travail**        | Créer des espaces, passer de l’un à l’autre et déplacer des projets sans perdre leurs retours ni leurs liens.                             |
-| **Votre équipe**              | Inviter par email, suivre les invitations en attente et gérer les membres d’un espace.                                                    |
-| **Sites et PDF**              | Ajouter une URL ou importer un PDF privé jusqu'à 20 Mio. Rechercher et filtrer vos projets.                                               |
-| **Captures des points**       | Capturez la page au moment du clic, conservez-la avec le retour et ouvrez-la en grand.                                                    |
-| **Couvertures des projets**   | Un aperçu privé à la première ouverture, remplaçable par votre image dans les paramètres. Sans API externe.                               |
-| **Prompts IA**                | Les membres de l’espace peuvent copier tous les retours à traiter, ou un seul, avec les repères de page et les réponses.                  |
-| **Un lien partagé**           | Inviter des participants qui vérifient leur email avec un code à usage unique. Aucun mot de passe à créer.                                |
-| **Des retours précis**        | Attacher un point à un élément et une page du site, ou à une position sur une page PDF.                                                   |
-| **Une navigation naturelle**  | Parcourir le site, sélectionner du texte, suivre ses liens et utiliser ses contrôles. Passer en mode commentaire pour poser un point.     |
-| **Des conversations claires** | Répondre, résoudre, rouvrir et filtrer les retours. Chaque commentaire conserve son auteur.                                               |
-| **La gestion des projets**    | Renommer, archiver, restaurer et renouveler le lien de partage. Les conversations archivées restent lisibles par les membres de l’espace. |
-| **Français et anglais**       | Choisir votre langue ou utiliser celle de votre navigateur. Le lien du projet est identique dans les deux langues.                        |
-| **Votre infrastructure**      | Exécuter Next.js, MySQL et le service d'aperçu avec Docker. Conserver les PDF dans un volume privé.                                       |
+|                               | Ce que vous pouvez faire                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Espaces de travail**        | Créer des espaces, passer de l’un à l’autre et déplacer des projets sans perdre leurs retours ni leurs liens.                                                     |
+| **Votre équipe**              | Inviter par email, suivre les invitations en attente et gérer les membres d’un espace.                                                                            |
+| **Sites et PDF**              | Coller une URL ou déposer un PDF privé jusqu'à 20 Mio. Rechercher, trier et filtrer vos projets, en grille ou en liste.                                           |
+| **Captures des points**       | Capturez la page au moment du clic, conservez-la avec le retour et ouvrez-la en grand.                                                                            |
+| **Couvertures des projets**   | Un aperçu privé à la première ouverture, remplaçable par votre image dans les paramètres. Sans API externe.                                                       |
+| **Prompts IA**                | Les membres de l’espace peuvent copier tous les retours à traiter, ou un seul, avec les repères de page et les réponses.                                          |
+| **Un lien partagé**           | Inviter des participants qui vérifient leur email avec un code à usage unique. Aucun mot de passe à créer.                                                        |
+| **Des retours précis**        | Attacher un point à un élément et une page du site, ou à une position sur une page PDF.                                                                           |
+| **Une navigation naturelle**  | Parcourir le site, sélectionner du texte, suivre ses liens et utiliser ses contrôles. Appuyer sur C pour poser un point, sur Échap pour revenir à la navigation.  |
+| **Des conversations claires** | Répondre, résoudre, rouvrir et filtrer les retours, regroupés par page. Les projets signalent l’activité nouvelle depuis votre dernière visite sur ce navigateur. |
+| **La gestion des projets**    | Renommer, archiver, restaurer et renouveler le lien de partage. Les conversations archivées restent lisibles par les membres de l’espace.                         |
+| **Français et anglais**       | Choisir votre langue ou utiliser celle de votre navigateur. Le lien du projet est identique dans les deux langues.                                                |
+| **Votre infrastructure**      | Exécuter Next.js, MySQL et le service d'aperçu avec Docker. Conserver les PDF dans un volume privé.                                                               |
 
 Le code ne comporte ni formules tarifaires ni frais par participant. L'hébergement et l'envoi des emails restent à votre charge. Les conversations se rafraîchissent toutes les huit secondes lorsque l'onglet est visible. Les miniatures des projets sont des illustrations, pas des captures actualisées.
 

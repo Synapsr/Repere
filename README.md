@@ -43,21 +43,21 @@ Repère is an independent, open-source alternative for the visual feedback use c
 
 ## Features
 
-|                         | What you can do                                                                                                     |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| **Workspaces**          | Create spaces, switch between them and move projects while keeping feedback and shared links.                       |
-| **Your team**           | Invite people by email, follow pending invitations and manage workspace members.                                    |
-| **Websites and PDFs**   | Add a URL or upload a private PDF up to 20 MiB. Search and filter your projects.                                    |
-| **Point screenshots**   | Capture the page when placing a point, keep it with the comment, and open it at full size.                          |
-| **Project covers**      | Capture a private preview on first opening, upload your own cover, or restore the automatic image. No external API. |
-| **AI prompts**          | Workspace members can copy all open feedback, or a single comment, with its page context and replies.               |
-| **One shared link**     | Invite reviewers who verify their email with a one-time code. No password to create.                                |
-| **Precise feedback**    | Attach a point to a website element and page, or to a position on a PDF page.                                       |
-| **Natural navigation**  | Browse, select text, follow links and use the site's controls. Switch to commenting when you want to place a point. |
-| **Clear conversations** | Reply, resolve, reopen and filter feedback. Authors stay attached to their comments.                                |
-| **Project controls**    | Rename, archive, restore and renew a sharing link. Archived conversations remain readable by workspace members.     |
-| **English and French**  | Choose a language, or start with your browser's preference. Share the same project URL in either language.          |
-| **Your infrastructure** | Run Next.js, MySQL and the preview service with Docker. Store PDFs in a private volume.                             |
+|                         | What you can do                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Workspaces**          | Create spaces, switch between them and move projects while keeping feedback and shared links.                                  |
+| **Your team**           | Invite people by email, follow pending invitations and manage workspace members.                                               |
+| **Websites and PDFs**   | Paste a URL or drop a private PDF up to 20 MiB. Search, sort and filter projects in a grid or a list.                          |
+| **Point screenshots**   | Capture the page when placing a point, keep it with the comment, and open it at full size.                                     |
+| **Project covers**      | Capture a private preview on first opening, upload your own cover, or restore the automatic image. No external API.            |
+| **AI prompts**          | Workspace members can copy all open feedback, or a single comment, with its page context and replies.                          |
+| **One shared link**     | Invite reviewers who verify their email with a one-time code. No password to create.                                           |
+| **Precise feedback**    | Attach a point to a website element and page, or to a position on a PDF page.                                                  |
+| **Natural navigation**  | Browse, select text, follow links and use the site's controls. Press C to place a point, Escape to browse again.               |
+| **Clear conversations** | Reply, resolve, reopen and filter feedback, grouped by page. Projects flag new activity since your last visit in this browser. |
+| **Project controls**    | Rename, archive, restore and renew a sharing link. Archived conversations remain readable by workspace members.                |
+| **English and French**  | Choose a language, or start with your browser's preference. Share the same project URL in either language.                     |
+| **Your infrastructure** | Run Next.js, MySQL and the preview service with Docker. Store PDFs in a private volume.                                        |
 
 There are no plan tiers or per-reviewer charges in the code. Hosting and email delivery are your responsibility. Conversations refresh every eight seconds while the tab is visible. Project thumbnails are illustrations, not live screenshots.
 
