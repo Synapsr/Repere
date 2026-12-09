@@ -383,15 +383,21 @@ test("a PDF renders two pages and retains a precise point when changing pages an
   try {
     await page.goto("/");
     await page.getByRole("button", { name: "Nouveau projet", exact: true }).click();
-    await page.getByRole("radio", { name: /Document PDF/ }).check();
-    await page
-      .getByLabel("Nom du projet", { exact: true })
-      .fill(`Document review ${testInfo.project.name}`);
-    await page.locator('input[type="file"]').setInputFiles({
+    // The project type follows the source: choosing a PDF replaces the address field.
+    const dialog = page.getByRole("dialog", { name: "Nouveau projet" });
+    await dialog.locator('input[type="file"]').setInputFiles({
       name: "brand-guidelines.pdf",
       mimeType: "application/pdf",
       buffer: pdfFixture(),
     });
+    await expect(dialog.getByLabel("Adresse du site")).toHaveCount(0);
+    await expect(dialog.getByLabel("Nom du projet", { exact: true })).toHaveValue(
+      "brand-guidelines",
+    );
+    await expect(dialog.getByLabel("Nom du projet", { exact: true })).toBeFocused();
+    await dialog
+      .getByLabel("Nom du projet", { exact: true })
+      .fill(`Document review ${testInfo.project.name}`);
     await page.getByRole("button", { name: "Créer le projet", exact: true }).click();
     await expect(page.getByLabel("PDF, page 1", { exact: true })).toBeVisible();
     await expect(page.getByText("Chargement du document…", { exact: true })).not.toBeVisible({
