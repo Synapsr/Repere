@@ -576,6 +576,25 @@ function initialize(config: PreviewConfig) {
         hovered = null;
         schedule();
       }
+      // Forward only the review shortcuts, never typed text or the website's own key data.
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")
+      )
+        return;
+      const action =
+        (event.key === "c" || event.key === "C") && mode !== "comment"
+          ? "comment"
+          : event.key === "Escape" && mode === "comment"
+            ? "browse"
+            : null;
+      if (action)
+        parent.postMessage(
+          { source: "repere-preview", channel: config.channel, type: "shortcut", action },
+          config.appOrigin,
+        );
     },
     true,
   );

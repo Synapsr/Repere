@@ -215,9 +215,8 @@ test("OTP, website creation, precise page comments and shared review work end to
   }
   await expect(site.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible();
   const iframeReloaded = page.waitForEvent("framenavigated", (candidate) => candidate === frame);
-  await projectOptions(page, true);
-  await page.getByRole("button", { name: "Actualiser le site" }).click();
-  await projectOptions(page, false);
+  // Back, forward and reload stay in the review bar, next to the modes.
+  await page.locator(".review-dock").getByRole("button", { name: "Actualiser le site" }).click();
   await iframeReloaded;
   await expect(site.locator('.forma-site[data-hydrated="true"]')).toBeVisible();
   await expect(site.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible({
@@ -226,6 +225,18 @@ test("OTP, website creation, precise page comments and shared review work end to
   await page.getByRole("button", { name: "Naviguer", exact: true }).click();
   await expect(heading).toHaveCSS("cursor", nativeHeadingCursor);
   await expect(websiteLink).toHaveCSS("cursor", nativeLinkCursor);
+  // The bridge forwards the review shortcuts while the website has focus.
+  await heading.click();
+  await page.keyboard.press("c");
+  await expect(page.getByRole("button", { name: "Commenter", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Naviguer", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await site.getByRole("button", { name: "Ajouter une idée" }).click();
   await expect(site.getByText("1 idée partagée", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Ouvrir le retour 1", exact: true }).click();
@@ -302,6 +313,22 @@ test("OTP, website creation, precise page comments and shared review work end to
       fullPage: true,
       animations: "disabled",
     });
+    // Preview sizes are offered where they matter: on screens wider than a phone.
+    await page.getByRole("button", { name: "Vue mobile" }).click();
+    await expect(page.getByRole("button", { name: "Vue mobile" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect
+      .poll(
+        async () => (await page.locator('iframe[title="Site en relecture"]').boundingBox())?.width,
+      )
+      .toBe(390);
+    await page.getByRole("button", { name: "Vue ordinateur" }).click();
+    await expect(page.getByRole("button", { name: "Vue ordinateur" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await page.setViewportSize({ width: 390, height: 844 });
     const hideFeedback = page
       .getByRole("complementary")
@@ -324,13 +351,8 @@ test("OTP, website creation, precise page comments and shared review work end to
     const resizedFrame = await page.locator('iframe[title="Site en relecture"]').boundingBox();
     expect(resizedFrame?.x).toBe(0);
     expect(resizedFrame?.width).toBe(390);
-    await projectOptions(page, true);
-    await page.getByRole("button", { name: "Vue mobile" }).click();
-    await expect(page.getByRole("button", { name: "Vue mobile" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await projectOptions(page, false);
+    // On a phone the preview already has the device width: no size choice is shown.
+    await expect(page.getByRole("button", { name: "Vue mobile" })).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );

@@ -38,9 +38,18 @@ import {
   CircleHelp,
   PanelRightClose,
   PanelRightOpen,
+  Mail,
 } from "lucide-react";
-import type { Anchor, CaptureInput, Feedback, ReviewData, Workspace } from "../../shared/types";
+import type {
+  Anchor,
+  CaptureInput,
+  Feedback,
+  ReviewData,
+  User,
+  Workspace,
+} from "../../shared/types";
 import { api, relativeDate } from "@/lib/client";
+import { markSeen } from "@/lib/activity";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { Logo, Avatar, Modal, Spinner, ErrorBanner } from "./ui";
 import { AuthForm } from "./auth";
@@ -84,6 +93,18 @@ function initialSidebarVisibility() {
   return window.matchMedia("(min-width: 701px)").matches;
 }
 
+const LETTER_SHORTCUT = "repere.letter-shortcut.v1";
+
+function initialLetterShortcut() {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(LETTER_SHORTCUT) !== "off";
+  } catch {
+    // The shortcut stays available when browser storage is unavailable.
+    return true;
+  }
+}
+
 const noSubscription = () => () => {};
 /** Apple keyboards use ⌘ for the publishing shortcut; other platforms use Ctrl. */
 function useAppleKeyboard() {
@@ -111,6 +132,73 @@ function anchorLocation(anchor: Anchor, page: (number: number) => string) {
   } catch {
     return anchor.url;
   }
+}
+
+/** A readable page path for the header and comment groups. */
+function locationPath(url: string) {
+  try {
+    const value = new URL(url);
+    return decodeURIComponent(value.pathname) + value.search + value.hash;
+  } catch {
+    return url;
+  }
+}
+
+type CommentGroup = {
+  key: string;
+  label: string;
+  pdf: boolean;
+  current: boolean;
+  items: Feedback[];
+};
+
+/** Groups comments by website page or PDF page, with the page on screen first. */
+function groupComments(
+  list: Feedback[],
+  currentKey: string | null,
+  page: (number: number) => string,
+): CommentGroup[] {
+  const groups = new Map<string, CommentGroup>();
+  for (const comment of list) {
+    const pdf = comment.anchor.type === "pdf";
+    const key =
+      comment.anchor.type === "pdf" ? `pdf:${comment.anchor.page}` : `web:${comment.anchor.url}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        label: anchorLocation(comment.anchor, page),
+        pdf,
+        current: key === currentKey,
+        items: [],
+      };
+      groups.set(key, group);
+    }
+    group.items.push(comment);
+  }
+  const order = (group: CommentGroup) =>
+    group.pdf ? Number(group.key.slice(4)) : Math.min(...group.items.map((item) => item.number));
+  return [...groups.values()].sort(
+    (a, b) => Number(b.current) - Number(a.current) || order(a) - order(b),
+  );
+}
+
+/** Everyone who wrote a comment or a reply, in order of first contribution. */
+function contributors(list: Feedback[]) {
+  const people = new Map<string, User>();
+  for (const comment of list) {
+    if (!people.has(comment.author.id)) people.set(comment.author.id, comment.author);
+    for (const reply of comment.replies)
+      if (!people.has(reply.author.id)) people.set(reply.author.id, reply.author);
+  }
+  return [...people.values()];
+}
+
+function editableTarget(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    !!target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")
+  );
 }
 
 export function Review({ token }: { token: string }) {
@@ -193,6 +281,8 @@ export function Review({ token }: { token: string }) {
   const [settings, setSettings] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
+  // Single-letter shortcuts can be turned off (WCAG 2.1.4), for example with speech input.
+  const [letterShortcut, setLetterShortcut] = useState(initialLetterShortcut);
   const [showSidebar, setShowSidebar] = useState(initialSidebarVisibility);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   function toggleSidebar(visible: boolean) {
@@ -206,6 +296,13 @@ export function Review({ token }: { token: string }) {
   }
   const [shareCopied, setShareCopied] = useState(false);
   const [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null);
+  const [dockHost, setDockHost] = useState<HTMLDivElement | null>(null);
+  const [location, setLocation] = useState<string | null>(null);
+  const [pdfPage, setPdfPage] = useState<{ page: number; count: number } | null>(null);
+  const reportPdfPage = useCallback(
+    (page: number, count: number) => setPdfPage({ page, count }),
+    [],
+  );
   const options = useRef<HTMLDetailsElement>(null);
   const loadFailure = useEffectEvent(() => t("notFound"));
   const refresh = useCallback(async () => {
@@ -251,6 +348,7 @@ export function Review({ token }: { token: string }) {
     }
     function escape(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape" && options.current?.open) {
+        event.preventDefault();
         options.current.open = false;
         options.current.querySelector("summary")?.focus();
       }
@@ -262,6 +360,44 @@ export function Review({ token }: { token: string }) {
       document.removeEventListener("keydown", escape);
     };
   }, []);
+  const readOnlyProject = !!data?.project.archived;
+  function changeLetterShortcut(enabled: boolean) {
+    setLetterShortcut(enabled);
+    try {
+      localStorage.setItem(LETTER_SHORTCUT, enabled ? "on" : "off");
+    } catch {
+      /* Optional preference only. */
+    }
+  }
+  /** C starts commenting and Escape returns to browsing, from the app or the website bridge. */
+  function shortcut(action: "comment" | "browse") {
+    if (busy || readOnlyProject || document.querySelector("dialog[open]")) return;
+    if (action === "comment") {
+      if (letterShortcut) setMode("comment");
+    }
+    // Escape never discards a comment that is being written.
+    else if (mode === "comment" && !body.trim()) {
+      setMode("browse");
+      clearDraft();
+    }
+  }
+  const keyShortcut = useEffectEvent(shortcut);
+  useEffect(() => {
+    function keydown(event: globalThis.KeyboardEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.repeat || editableTarget(event.target)) return;
+      if (event.key === "c" || event.key === "C") keyShortcut("comment");
+      else if (event.key === "Escape") keyShortcut("browse");
+    }
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, []);
+  const seenUser = data?.user?.id;
+  const seenProject = data?.project.id;
+  const seenVersion = data?.project.updatedAt;
+  useEffect(() => {
+    if (seenUser && seenProject && seenVersion) markSeen(seenUser, seenProject, seenVersion);
+  }, [seenUser, seenProject, seenVersion]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current || data?.project.archived || !pendingAnchor || !body.trim()) return;
@@ -410,10 +546,32 @@ export function Review({ token }: { token: string }) {
   const shareUrl =
     typeof window !== "undefined" ? `${window.location.origin}/r/${project.shareToken}` : "";
   const page = (number: number) => t("page", { number });
+  const currentKey =
+    project.type === "website"
+      ? location
+        ? `web:${location}`
+        : null
+      : pdfPage
+        ? `pdf:${pdfPage.page}`
+        : null;
+  const groups = groupComments(comments, currentKey, page);
+  const locationLabel =
+    project.type === "website"
+      ? location
+        ? locationPath(location)
+        : null
+      : pdfPage
+        ? t("pageOf", { number: pdfPage.page, count: pdfPage.count })
+        : null;
+  const people = contributors(data.comments);
   function startCommenting() {
     setMode("comment");
     // On narrow screens the panel covers the project: hide it so the next tap places a point.
     if (window.matchMedia(COMPACT_LAYOUT).matches) setShowSidebar(false);
+  }
+  function openShare() {
+    setShareCopied(false);
+    setShare(true);
   }
   return (
     <div className={`review-layout${effectiveMode === "comment" ? " is-comment-mode" : ""}`}>
@@ -429,11 +587,19 @@ export function Review({ token }: { token: string }) {
             </Link>
           </Tooltip>
           <span className="review-type" aria-hidden="true">
-            {project.type === "website" ? <Globe size={16} /> : <FileText size={16} />}
+            {project.type === "website" ? <Globe size={17} /> : <FileText size={17} />}
           </span>
-          <Tooltip content={project.name} side="bottom" asChild>
-            <h1>{project.name}</h1>
-          </Tooltip>
+          <div className="review-title">
+            <Tooltip content={project.name} side="bottom" asChild>
+              <h1>{project.name}</h1>
+            </Tooltip>
+            {locationLabel && (
+              <p className="review-location">
+                <span className="sr-only">{t("currentLocation")} </span>
+                {locationLabel}
+              </p>
+            )}
+          </div>
           {readOnly && (
             <span className="pill review-archived">
               <Archive size={13} aria-hidden="true" />
@@ -441,35 +607,26 @@ export function Review({ token }: { token: string }) {
             </span>
           )}
         </div>
-        <div className="mode-switch" role="group" aria-label={t("mode")}>
-          <button
-            className="mode-browse"
-            aria-label={t("browse")}
-            aria-pressed={effectiveMode === "browse"}
-            disabled={busy}
-            onClick={() => {
-              setMode("browse");
-              clearDraft();
-            }}
-          >
-            <MousePointer2 size={16} aria-hidden="true" />
-            <span>{t("browse")}</span>
-          </button>
-          <button
-            className="mode-comment"
-            aria-label={t("comment")}
-            aria-pressed={effectiveMode === "comment"}
-            onClick={() => setMode("comment")}
-            disabled={busy || readOnly}
-          >
-            <MessageCirclePlus size={16} aria-hidden="true" />
-            <span>{t("comment")}</span>
-          </button>
-        </div>
         <p className="sr-only" role="status">
           {effectiveMode === "comment" ? t("commentModeHint") : ""}
         </p>
         <div className="review-header-actions">
+          {people.length > 0 && (
+            <Tooltip content={people.map((person) => person.name).join(", ")} side="bottom">
+              <span
+                className="participants"
+                role="img"
+                aria-label={t("participants", { count: people.length })}
+              >
+                {people.slice(0, 3).map((person) => (
+                  <Avatar key={person.id} name={person.name} size="small" />
+                ))}
+                {people.length > 3 && (
+                  <span className="participants-more">+{people.length - 3}</span>
+                )}
+              </span>
+            </Tooltip>
+          )}
           <Tooltip content={t(showSidebar ? "hideFeedback" : "showFeedback")} side="bottom" asChild>
             <button
               ref={sidebarToggle}
@@ -490,10 +647,7 @@ export function Review({ token }: { token: string }) {
           <Tooltip content={t(readOnly ? "shareArchived" : "share")} side="bottom">
             <button
               className="button primary share-button"
-              onClick={() => {
-                setShareCopied(false);
-                setShare(true);
-              }}
+              onClick={openShare}
               disabled={readOnly}
               aria-label={t("share")}
             >
@@ -509,39 +663,21 @@ export function Review({ token }: { token: string }) {
             </Tooltip>
             <div className="review-options-panel">
               <div ref={setControlsHost} />
-              {project.type === "website" && !readOnly && (
-                <div className="review-option-row">
-                  <span>{t("viewport")}</span>
-                  <div
-                    className="segmented viewport-switch"
-                    role="group"
-                    aria-label={t("viewport")}
-                  >
-                    <Tooltip content={t("desktop")} asChild>
-                      <button
-                        aria-label={t("desktop")}
-                        aria-pressed={viewport === "desktop"}
-                        onClick={() => setViewport("desktop")}
-                      >
-                        <Monitor size={16} />
-                      </button>
-                    </Tooltip>
-                    <Tooltip content={t("mobile")} asChild>
-                      <button
-                        aria-label={t("mobile")}
-                        aria-pressed={viewport === "mobile"}
-                        onClick={() => setViewport("mobile")}
-                      >
-                        <Smartphone size={16} />
-                      </button>
-                    </Tooltip>
-                  </div>
-                </div>
-              )}
               <div className="review-option-row">
                 <span>{t("language")}</span>
                 <LanguageSwitcher />
               </div>
+              {!readOnly && (
+                <label className="review-option-row review-option-switch">
+                  <span>{t("letterShortcut")}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={letterShortcut}
+                    onChange={(event) => changeLetterShortcut(event.target.checked)}
+                  />
+                </label>
+              )}
               {((project.type === "website" && !readOnly) || data.canManage) && (
                 <div className="review-option-actions">
                   {project.type === "website" && !readOnly && (
@@ -607,6 +743,9 @@ export function Review({ token }: { token: string }) {
               focus={focus}
               viewport={viewport}
               controlsHost={controlsHost}
+              dockHost={dockHost}
+              onLocation={setLocation}
+              onShortcut={shortcut}
             />
           ) : (
             <PdfViewer
@@ -622,8 +761,67 @@ export function Review({ token }: { token: string }) {
               selected={selected}
               onSelect={choose}
               focus={focus}
+              dockHost={dockHost}
+              onPage={reportPdfPage}
             />
           )}
+          <div className="review-dock">
+            <div className="mode-switch" role="group" aria-label={t("mode")}>
+              <Tooltip content={t("browseShortcut")} asChild>
+                <button
+                  className="mode-browse"
+                  aria-label={t("browse")}
+                  aria-pressed={effectiveMode === "browse"}
+                  aria-keyshortcuts="Escape"
+                  disabled={busy}
+                  onClick={() => {
+                    setMode("browse");
+                    clearDraft();
+                  }}
+                >
+                  <MousePointer2 size={16} aria-hidden="true" />
+                  <span>{t("browse")}</span>
+                </button>
+              </Tooltip>
+              <Tooltip content={letterShortcut ? t("commentShortcut") : t("comment")} asChild>
+                <button
+                  className="mode-comment"
+                  aria-label={t("comment")}
+                  aria-pressed={effectiveMode === "comment"}
+                  aria-keyshortcuts={letterShortcut ? "C" : undefined}
+                  onClick={() => setMode("comment")}
+                  disabled={busy || readOnly}
+                >
+                  <MessageCirclePlus size={16} aria-hidden="true" />
+                  <span>{t("comment")}</span>
+                  {letterShortcut && <kbd aria-hidden="true">C</kbd>}
+                </button>
+              </Tooltip>
+            </div>
+            <div className="dock-controls" ref={setDockHost} />
+            {project.type === "website" && !readOnly && (
+              <div className="segmented viewport-switch" role="group" aria-label={t("viewport")}>
+                <Tooltip content={t("desktop")} asChild>
+                  <button
+                    aria-label={t("desktop")}
+                    aria-pressed={viewport === "desktop"}
+                    onClick={() => setViewport("desktop")}
+                  >
+                    <Monitor size={16} />
+                  </button>
+                </Tooltip>
+                <Tooltip content={t("mobile")} asChild>
+                  <button
+                    aria-label={t("mobile")}
+                    aria-pressed={viewport === "mobile"}
+                    onClick={() => setViewport("mobile")}
+                  >
+                    <Smartphone size={16} />
+                  </button>
+                </Tooltip>
+              </div>
+            )}
+          </div>
         </main>
         <aside
           id="review-feedback"
@@ -714,23 +912,38 @@ export function Review({ token }: { token: string }) {
               </form>
             )}
             {comments.length
-              ? comments.map((comment) => (
-                  <FeedbackCard
-                    key={comment.id}
-                    comment={comment}
-                    location={anchorLocation(comment.anchor, page)}
-                    selected={selected === comment.id}
-                    onSelect={() => choose(comment.id)}
-                    onStatus={() => updateStatus(comment)}
-                    canResolve={
-                      !readOnly && (data.canManage || data.user?.id === comment.author.id)
-                    }
-                    canCopyPrompt={data.canManage && comment.status === "open"}
-                    onPromptError={setError}
-                    readOnly={readOnly}
-                    token={token}
-                    onReply={refresh}
-                  />
+              ? groups.map((group) => (
+                  <div className="feedback-group" key={group.key}>
+                    <h3 className="feedback-group-title">
+                      {group.pdf ? (
+                        <FileText size={14} aria-hidden="true" />
+                      ) : (
+                        <Globe size={14} aria-hidden="true" />
+                      )}
+                      <span className="feedback-group-label">{group.label}</span>
+                      {group.current && (
+                        <span className="feedback-group-current">{t("thisPage")}</span>
+                      )}
+                      <span className="count">{group.items.length}</span>
+                    </h3>
+                    {group.items.map((comment) => (
+                      <FeedbackCard
+                        key={comment.id}
+                        comment={comment}
+                        selected={selected === comment.id}
+                        onSelect={() => choose(comment.id)}
+                        onStatus={() => updateStatus(comment)}
+                        canResolve={
+                          !readOnly && (data.canManage || data.user?.id === comment.author.id)
+                        }
+                        canCopyPrompt={data.canManage && comment.status === "open"}
+                        onPromptError={setError}
+                        readOnly={readOnly}
+                        token={token}
+                        onReply={refresh}
+                      />
+                    ))}
+                  </div>
                 ))
               : (!pendingAnchor || readOnly) && (
                   <div className="feedback-empty">
@@ -749,17 +962,30 @@ export function Review({ token }: { token: string }) {
                           : t("empty")}
                     </h3>
                     {!readOnly && (filter === "resolved" || !data.comments.length) && (
-                      <p>{filter === "resolved" ? t("emptyResolvedHint") : t("emptyHint")}</p>
+                      <p>
+                        {filter === "resolved"
+                          ? t("emptyResolvedHint")
+                          : data.canManage
+                            ? t("emptyManagerHint")
+                            : t("emptyHint")}
+                      </p>
                     )}
-                    {!readOnly &&
-                      filter !== "resolved" &&
-                      !data.comments.length &&
-                      effectiveMode === "browse" && (
-                        <button className="button secondary small" onClick={startCommenting}>
-                          <MessageCirclePlus size={16} aria-hidden="true" />
-                          {t("startCommenting")}
-                        </button>
-                      )}
+                    {!readOnly && filter !== "resolved" && !data.comments.length && (
+                      <div className="feedback-empty-actions">
+                        {effectiveMode === "browse" && (
+                          <button className="button secondary small" onClick={startCommenting}>
+                            <MessageCirclePlus size={16} aria-hidden="true" />
+                            {t("startCommenting")}
+                          </button>
+                        )}
+                        {data.canManage && (
+                          <button className="button ghost small" onClick={openShare}>
+                            <Share2 size={15} aria-hidden="true" />
+                            {t("shareLinkAction")}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
           </div>
@@ -799,7 +1025,20 @@ export function Review({ token }: { token: string }) {
               {shareCopied ? t("copied") : t("copy")}
             </button>
           </div>
-          <p className="field-hint share-hint">{t("shareHint")}</p>
+          <div className="share-steps">
+            <p className="field-hint share-hint">{t("shareHint")}</p>
+            <a
+              className="button secondary"
+              href={`mailto:?subject=${encodeURIComponent(
+                t("shareEmailSubject", { name: project.name }),
+              )}&body=${encodeURIComponent(
+                `${t("shareEmailBody", { name: project.name })}\n\n${shareUrl}`,
+              )}`}
+            >
+              <Mail size={16} aria-hidden="true" />
+              {t("shareByEmail")}
+            </a>
+          </div>
           <span className="sr-only" role="status">
             {shareCopied ? t("copied") : ""}
           </span>
@@ -814,7 +1053,6 @@ export function Review({ token }: { token: string }) {
 
 function FeedbackCard({
   comment,
-  location,
   selected,
   onSelect,
   onStatus,
@@ -826,7 +1064,6 @@ function FeedbackCard({
   onReply,
 }: {
   comment: Feedback;
-  location: string;
   selected: boolean;
   onSelect: () => void;
   onStatus: () => void;
@@ -906,14 +1143,6 @@ function FeedbackCard({
         </div>
         <p className="feedback-text">{comment.body}</p>
         <div className="feedback-card-meta">
-          <span className="feedback-location" title={location}>
-            {comment.anchor.type === "pdf" ? (
-              <FileText size={13} aria-hidden="true" />
-            ) : (
-              <Globe size={13} aria-hidden="true" />
-            )}
-            <span>{location}</span>
-          </span>
           {resolved && (
             <span className="feedback-status">
               <CheckCircle2 size={13} aria-hidden="true" />

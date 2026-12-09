@@ -28,13 +28,20 @@
   position: relative;
 }
 .review-onboarding-toolbar {
-  height: 43px;
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
+  padding: 3px;
+  border: 1px solid #e0e6f5;
+  border-radius: 10px;
   background: white;
-  border-bottom: 1px solid #e7ebf5;
+  box-shadow: 0 6px 16px rgb(32 35 49 / 0.12);
+  transform: translateX(-50%);
 }
 .review-onboarding-toolbar > span {
   display: flex;
@@ -54,7 +61,7 @@
 }
 .review-onboarding-page {
   position: absolute;
-  inset: 60px 24px 17px;
+  inset: 14px 24px 58px;
   border: 1px solid #e3e8f5;
   background: white;
   border-radius: 6px;
@@ -88,7 +95,7 @@
 }
 .review-onboarding-pin {
   position: absolute;
-  top: 82px;
+  top: 30px;
   left: 49%;
   z-index: 2;
   width: 26px;
@@ -104,7 +111,7 @@
 }
 .review-onboarding-bubble {
   position: absolute;
-  top: 106px;
+  top: 52px;
   left: calc(49% + 15px);
   z-index: 3;
   display: flex;
@@ -132,8 +139,8 @@
 .review-onboarding-pointer {
   position: absolute;
   z-index: 4;
-  left: 36%;
-  top: 24px;
+  left: 40%;
+  top: 124px;
   color: var(--accent);
   fill: white;
   stroke-width: 1.6;
@@ -246,26 +253,26 @@
     17%,
     91%,
     100% {
-      left: 36%;
-      top: 25px;
+      left: 40%;
+      top: 124px;
       transform: scale(1);
     }
     29%,
     35% {
-      left: 61%;
-      top: 25px;
+      left: 58%;
+      top: 124px;
       transform: scale(0.9);
     }
     47%,
     66% {
       left: 52%;
-      top: 96px;
+      top: 44px;
       transform: scale(1);
     }
     81%,
     86% {
-      left: 36%;
-      top: 25px;
+      left: 40%;
+      top: 124px;
       transform: scale(0.9);
     }
   }

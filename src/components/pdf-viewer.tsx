@@ -1,6 +1,7 @@
 "use client";
 import { Tooltip } from "./tooltip";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
@@ -19,6 +20,8 @@ export function PdfViewer({
   selected,
   onSelect,
   focus,
+  dockHost,
+  onPage,
 }: {
   token: string;
   mode: "browse" | "comment";
@@ -30,6 +33,9 @@ export function PdfViewer({
   selected: string | null;
   onSelect: (id: string) => void;
   focus: Feedback | null;
+  /** Floating review bar: pages and zoom. */
+  dockHost: HTMLElement | null;
+  onPage?: (page: number, count: number) => void;
 }) {
   const t = useTranslations("pdf");
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -146,6 +152,9 @@ export function PdfViewer({
     };
   }, [pdf, pageNumber, zoom]);
   useEffect(() => {
+    if (pdf) onPage?.(pageNumber, pdf.numPages);
+  }, [pdf, pageNumber, onPage]);
+  useEffect(() => {
     if (focus?.anchor.type === "pdf") {
       const page = focus.anchor.page;
       queueMicrotask(() => {
@@ -189,80 +198,84 @@ export function PdfViewer({
   }, [focus, ready, pageNumber]);
   return (
     <div className="pdf-viewer">
-      <div className="pdf-toolbar" role="group" aria-label={t("controls")}>
-        <div className="pdf-pagination">
-          <Tooltip content={t("previous")}>
-            <button
-              className="icon-button"
-              aria-label={t("previous")}
-              disabled={pageNumber <= 1}
-              onClick={() => {
-                setPageNumber((p) => p - 1);
-              }}
-            >
-              <ChevronLeft size={18} />
-            </button>
-          </Tooltip>
-          <label>
-            <span>{t("page")}</span>
-            <input
-              aria-label={t("pageNumber")}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={pdf?.numPages || 1}
-              value={pageNumber}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isInteger(n) && n >= 1 && pdf && n <= pdf.numPages) {
-                  setPageNumber(n);
-                }
-              }}
-            />
-            {t("pageCount", { count: pdf?.numPages || "…" })}
-          </label>
-          <Tooltip content={t("next")}>
-            <button
-              className="icon-button"
-              aria-label={t("next")}
-              disabled={!pdf || pageNumber >= pdf.numPages}
-              onClick={() => {
-                setPageNumber((p) => p + 1);
-              }}
-            >
-              <ChevronRight size={18} />
-            </button>
-          </Tooltip>
-        </div>
-        <span className="pdf-toolbar-divider" aria-hidden="true" />
-        <div className="pdf-zoom">
-          <Tooltip content={t("zoomOut")}>
-            <button
-              className="icon-button"
-              aria-label={t("zoomOut")}
-              disabled={zoom <= 0.5}
-              onClick={() => {
-                setZoom((z) => Math.max(0.5, z - 0.25));
-              }}
-            >
-              <Minus size={17} />
-            </button>
-          </Tooltip>
-          <span>{Math.round(zoom * 100)} %</span>
-          <Tooltip content={t("zoomIn")}>
-            <button
-              className="icon-button"
-              aria-label={t("zoomIn")}
-              disabled={zoom >= 2}
-              onClick={() => {
-                setZoom((z) => Math.min(2, z + 0.25));
-              }}
-            >
-              <Plus size={17} />
-            </button>
-          </Tooltip>
-        </div>
-      </div>
+      {dockHost &&
+        createPortal(
+          <div className="pdf-controls" role="group" aria-label={t("controls")}>
+            <div className="pdf-pagination">
+              <Tooltip content={t("previous")}>
+                <button
+                  className="icon-button"
+                  aria-label={t("previous")}
+                  disabled={pageNumber <= 1}
+                  onClick={() => {
+                    setPageNumber((p) => p - 1);
+                  }}
+                >
+                  <ChevronLeft size={18} />
+                </button>
+              </Tooltip>
+              <label>
+                <span>{t("page")}</span>
+                <input
+                  aria-label={t("pageNumber")}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={pdf?.numPages || 1}
+                  value={pageNumber}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isInteger(n) && n >= 1 && pdf && n <= pdf.numPages) {
+                      setPageNumber(n);
+                    }
+                  }}
+                />
+                {t("pageCount", { count: pdf?.numPages || "…" })}
+              </label>
+              <Tooltip content={t("next")}>
+                <button
+                  className="icon-button"
+                  aria-label={t("next")}
+                  disabled={!pdf || pageNumber >= pdf.numPages}
+                  onClick={() => {
+                    setPageNumber((p) => p + 1);
+                  }}
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </Tooltip>
+            </div>
+            <span className="dock-divider" aria-hidden="true" />
+            <div className="pdf-zoom">
+              <Tooltip content={t("zoomOut")}>
+                <button
+                  className="icon-button"
+                  aria-label={t("zoomOut")}
+                  disabled={zoom <= 0.5}
+                  onClick={() => {
+                    setZoom((z) => Math.max(0.5, z - 0.25));
+                  }}
+                >
+                  <Minus size={17} />
+                </button>
+              </Tooltip>
+              <span>{Math.round(zoom * 100)} %</span>
+              <Tooltip content={t("zoomIn")}>
+                <button
+                  className="icon-button"
+                  aria-label={t("zoomIn")}
+                  disabled={zoom >= 2}
+                  onClick={() => {
+                    setZoom((z) => Math.min(2, z + 0.25));
+                  }}
+                >
+                  <Plus size={17} />
+                </button>
+              </Tooltip>
+            </div>
+          </div>,
+          dockHost,
+        )}
       <ErrorBanner message={error ? t(error) : ""} />
       <div className="pdf-scroll">
         <div
