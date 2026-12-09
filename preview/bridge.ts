@@ -246,7 +246,7 @@ function initialize(config: PreviewConfig) {
       "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;contain:layout style;display:block;";
     root = host.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = `:host{all:initial}button{all:initial;box-sizing:border-box;position:absolute;width:29px;height:33px;border:2px solid #fff;border-radius:16px 16px 16px 2px;background:#3657e8;color:#fff;font:700 11px system-ui;display:grid;place-items:center;pointer-events:auto;cursor:pointer;box-shadow:0 2px 10px #3657e840;transform:translate(-4px,-28px)}button.selected{background:#2846c9;color:#fff;box-shadow:0 0 0 4px #3657e830}button.resolved{background:#8995b8}button:focus-visible{outline:3px solid #7590ff;outline-offset:3px}.outline{position:absolute;border:1px solid #3657e8;background:#3657e808;border-radius:2px;pointer-events:none;box-sizing:border-box}.draft{background:#3657e8;color:#fff;pointer-events:none}`;
+    style.textContent = `:host{all:initial}button{all:initial;box-sizing:border-box;position:absolute;width:29px;height:33px;border:2px solid #fff;border-radius:16px 16px 16px 2px;background:#3657e8;color:#fff;font:700 11px system-ui;display:grid;place-items:center;pointer-events:auto;cursor:pointer;box-shadow:0 2px 10px #3657e840;transform:translate(-4px,-28px)}button.selected{background:#2846c9;color:#fff;box-shadow:0 0 0 4px #3657e830}button.resolved{background:#5f6a85;box-shadow:0 2px 8px #20233140}button:focus-visible{outline:2px solid #3657e8;outline-offset:2px}.outline{position:absolute;border:1px solid #3657e8;background:#3657e808;border-radius:2px;pointer-events:none;box-sizing:border-box}.draft{background:#3657e8;color:#fff;pointer-events:none}`;
     style.textContent += `button{cursor:${COMMENT_CURSOR}}`;
     root.append(style);
     document.body.append(host);
@@ -576,6 +576,25 @@ function initialize(config: PreviewConfig) {
         hovered = null;
         schedule();
       }
+      // Forward only the review shortcuts, never typed text or the website's own key data.
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")
+      )
+        return;
+      const action =
+        (event.key === "c" || event.key === "C") && mode !== "comment"
+          ? "comment"
+          : event.key === "Escape" && mode === "comment"
+            ? "browse"
+            : null;
+      if (action)
+        parent.postMessage(
+          { source: "repere-preview", channel: config.channel, type: "shortcut", action },
+          config.appOrigin,
+        );
     },
     true,
   );

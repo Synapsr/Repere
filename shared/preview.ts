@@ -37,4 +37,6 @@ export type PreviewEvent = { source: "repere-preview"; channel: string } & (
   | { type: "cover"; requestId: string; capture: CaptureInput | null }
   | { type: "select"; id: string }
   | { type: "error"; message: string }
+  /** Review shortcuts pressed inside the website: C starts commenting, Escape stops. */
+  | { type: "shortcut"; action: "comment" | "browse" }
 );

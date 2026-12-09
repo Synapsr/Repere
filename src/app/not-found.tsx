@@ -6,7 +6,9 @@ export default async function NotFound() {
   return (
     <main className="center-page">
       <Logo />
-      <div className="empty-orbit">?</div>
+      <span className="status-symbol" aria-hidden="true">
+        ?
+      </span>
       <h1>{t("notFoundTitle")}</h1>
       <p>{t("notFoundDescription")}</p>
       <Link className="button primary" href="/">

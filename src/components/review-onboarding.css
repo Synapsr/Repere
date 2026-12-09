@@ -9,32 +9,39 @@
   gap: 14px;
 }
 .modal:has(.review-onboarding) .modal-heading h2 {
-  font-size: 21px;
+  font-size: 20px;
   line-height: 1.35;
-  letter-spacing: -0.6px;
+  letter-spacing: -0.5px;
 }
 .review-onboarding-intro {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 .review-onboarding-demo {
   margin: 20px 0 23px;
   border: 1px solid #e0e6f5;
-  border-radius: 11px;
-  background: #f5f7ff;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
   height: 161px;
   overflow: hidden;
   position: relative;
 }
 .review-onboarding-toolbar {
-  height: 43px;
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
+  padding: 3px;
+  border: 1px solid #e0e6f5;
+  border-radius: 10px;
   background: white;
-  border-bottom: 1px solid #e7ebf5;
+  box-shadow: 0 6px 16px rgb(32 35 49 / 0.12);
+  transform: translateX(-50%);
 }
 .review-onboarding-toolbar > span {
   display: flex;
@@ -43,18 +50,18 @@
   gap: 6px;
   min-width: 91px;
   padding: 6px 9px;
-  border-radius: 5px;
-  font-size: 10px;
-  color: #667087;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted);
   font-weight: 550;
 }
 .review-onboarding-toolbar > .review-onboarding-browse {
-  background: #edf1ff;
-  color: #3657e8;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .review-onboarding-page {
   position: absolute;
-  inset: 60px 24px 17px;
+  inset: 14px 24px 58px;
   border: 1px solid #e3e8f5;
   background: white;
   border-radius: 6px;
@@ -88,7 +95,7 @@
 }
 .review-onboarding-pin {
   position: absolute;
-  top: 82px;
+  top: 30px;
   left: 49%;
   z-index: 2;
   width: 26px;
@@ -98,13 +105,13 @@
   border: 2px solid white;
   border-radius: 13px 13px 13px 2px;
   color: white;
-  background: #3657e8;
+  background: var(--accent);
   font-size: 10px;
-  box-shadow: 0 2px 7px #3657e82b;
+  box-shadow: 0 2px 7px rgb(54 87 232 / 0.17);
 }
 .review-onboarding-bubble {
   position: absolute;
-  top: 106px;
+  top: 52px;
   left: calc(49% + 15px);
   z-index: 3;
   display: flex;
@@ -116,8 +123,8 @@
   border: 1px solid #d9e2fc;
   background: white;
   border-radius: 7px;
-  color: #3657e8;
-  box-shadow: 0 4px 10px #3657e80e;
+  color: var(--accent);
+  box-shadow: 0 4px 10px rgb(54 87 232 / 0.06);
 }
 .review-onboarding-bubble > i {
   width: 57px;
@@ -132,9 +139,9 @@
 .review-onboarding-pointer {
   position: absolute;
   z-index: 4;
-  left: 36%;
-  top: 24px;
-  color: #3657e8;
+  left: 40%;
+  top: 124px;
+  color: var(--accent);
   fill: white;
   stroke-width: 1.6;
   filter: drop-shadow(0 2px 2px #20233118);
@@ -158,22 +165,23 @@
   place-items: center;
   width: 22px;
   height: 22px;
-  border: 1px solid #e0e6f6;
+  border: 1px solid var(--accent-line);
   border-radius: 50%;
-  font-size: 10px;
-  color: #3657e8;
-  background: #f6f8ff;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
   margin-top: 1px;
 }
 .review-onboarding-steps strong {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink);
   font-weight: 650;
 }
 .review-onboarding-steps p {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--muted);
   margin-top: 2px;
@@ -181,8 +189,8 @@
 .review-onboarding-start {
   display: flex;
   width: 100%;
-  min-height: 41px;
-  font-size: 13px;
+  min-height: 44px;
+  font-size: 14px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .review-onboarding-browse {
@@ -203,12 +211,12 @@
     25%,
     84%,
     100% {
-      color: #3657e8;
-      background: #edf1ff;
+      color: var(--accent);
+      background: var(--accent-soft);
     }
     33%,
     76% {
-      color: #667087;
+      color: var(--muted);
       background: transparent;
     }
   }
@@ -217,13 +225,13 @@
     25%,
     84%,
     100% {
-      color: #667087;
+      color: var(--muted);
       background: transparent;
     }
     33%,
     76% {
-      color: #3657e8;
-      background: #edf1ff;
+      color: var(--accent);
+      background: var(--accent-soft);
     }
   }
   @keyframes review-onboarding-point {
@@ -245,26 +253,26 @@
     17%,
     91%,
     100% {
-      left: 36%;
-      top: 25px;
+      left: 40%;
+      top: 124px;
       transform: scale(1);
     }
     29%,
     35% {
-      left: 61%;
-      top: 25px;
+      left: 58%;
+      top: 124px;
       transform: scale(0.9);
     }
     47%,
     66% {
       left: 52%;
-      top: 96px;
+      top: 44px;
       transform: scale(1);
     }
     81%,
     86% {
-      left: 36%;
-      top: 25px;
+      left: 40%;
+      top: 124px;
       transform: scale(0.9);
     }
   }
@@ -275,11 +283,11 @@
   }
   .review-onboarding-toolbar > .review-onboarding-browse {
     background: transparent;
-    color: #667087;
+    color: var(--muted);
   }
   .review-onboarding-toolbar > .review-onboarding-comment {
-    background: #edf1ff;
-    color: #3657e8;
+    background: var(--accent-soft);
+    color: var(--accent);
   }
 }
 @media (max-width: 420px) {

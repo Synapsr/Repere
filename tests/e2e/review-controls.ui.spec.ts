@@ -105,6 +105,11 @@ async function controlsFixture(page: Page) {
           let count=0;
           document.querySelector('#counter').onclick=event=>event.currentTarget.textContent='Count: '+(++count);
           document.querySelector('#existing-pin').onclick=()=>emit({type:'select',id:config.commentId});
+          addEventListener('keydown',event=>{
+            if(event.key==='c')emit({type:'shortcut',action:'comment'});
+            if(event.key==='Escape')emit({type:'shortcut',action:'browse'});
+            if(event.key==='x')emit({type:'shortcut',action:'delete'});
+          });
           document.querySelector('#draft-target').onclick=()=>{
             if(document.body.dataset.mode!=='comment')return;
             emit({type:'anchor',anchor:config.anchor,captureId:'aabbccddeeff00112233445566778899'});
@@ -229,12 +234,14 @@ test("comment actions support keyboard navigation, focus restoration and custom 
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     const heading = (await page.locator(".review-project-heading").boundingBox())!;
-    const modes = (await page.locator(".review-header .mode-switch").boundingBox())!;
     const actions = (await page.locator(".review-header-actions").boundingBox())!;
+    const dock = (await page.locator(".review-dock").boundingBox())!;
     expect(heading.x).toBeGreaterThanOrEqual(0);
-    expect(heading.x + heading.width).toBeLessThanOrEqual(modes.x + 1);
-    expect(modes.x + modes.width).toBeLessThanOrEqual(actions.x + 1);
+    expect(heading.x + heading.width).toBeLessThanOrEqual(actions.x + 1);
     expect(actions.x + actions.width).toBeLessThanOrEqual(width);
+    // The modes live in the review bar at the bottom of the canvas.
+    expect(dock.x).toBeGreaterThanOrEqual(0);
+    expect(dock.x + dock.width).toBeLessThanOrEqual(width);
     await expect(page.getByRole("button", { name: "Naviguer", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Commenter", exact: true })).toBeVisible();
     await trigger.click();
@@ -253,4 +260,70 @@ test("comment actions support keyboard navigation, focus restoration and custom 
     await expect(menu).not.toBeVisible();
     await expect(trigger).toBeFocused();
   }
+});
+
+test("C and Escape switch modes from the app or the website, without interrupting typing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1_440, height: 900 });
+  const fixture = await controlsFixture(page);
+  await page.goto(fixture.path);
+  const site = page.frameLocator("iframe.native-preview");
+  const browse = page.getByRole("button", { name: "Naviguer", exact: true });
+  const comment = page.getByRole("button", { name: "Commenter", exact: true });
+  await expect(site.getByRole("heading", { name: "Interactive website fixture" })).toBeVisible();
+  await expect(comment).toHaveAttribute("aria-keyshortcuts", "C");
+  await expect(browse).toHaveAttribute("aria-keyshortcuts", "Escape");
+
+  // Keys pressed in the application.
+  await page.locator(".review-title h1").click();
+  await page.keyboard.press("c");
+  await expect(comment).toHaveAttribute("aria-pressed", "true");
+  await expect(site.locator("body")).toHaveAttribute("data-mode", "comment");
+  await page.keyboard.press("Escape");
+  await expect(browse).toHaveAttribute("aria-pressed", "true");
+  await expect(site.locator("body")).toHaveAttribute("data-mode", "browse");
+
+  // Keys forwarded by the website bridge; unknown actions are ignored.
+  await site.getByRole("heading", { name: "Interactive website fixture" }).click();
+  await page.keyboard.press("x");
+  await expect(browse).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("c");
+  await expect(comment).toHaveAttribute("aria-pressed", "true");
+
+  // Escape keeps a comment that is being written.
+  await site.getByRole("button", { name: "Place a point", exact: true }).click();
+  const field = page.getByLabel("Votre commentaire", { exact: true });
+  await field.fill("Do not lose this.");
+  await page.locator(".review-title h1").click();
+  await page.keyboard.press("Escape");
+  await expect(comment).toHaveAttribute("aria-pressed", "true");
+  await expect(field).toHaveValue("Do not lose this.");
+
+  // An empty draft is dropped by Escape; typing a C in a field never switches modes.
+  await field.fill("");
+  await page.locator(".review-title h1").click();
+  await page.keyboard.press("Escape");
+  await expect(browse).toHaveAttribute("aria-pressed", "true");
+  await page.locator("details.review-options > summary").click();
+  await page
+    .getByLabel("Adresse de la page", { exact: true })
+    .fill("https://controls.example.test/c");
+  await expect(browse).toHaveAttribute("aria-pressed", "true");
+
+  // The letter shortcut can be turned off, for example for speech input users.
+  const letter = page.getByRole("switch", { name: "Touche C pour commenter", exact: true });
+  await expect(letter).toBeChecked();
+  await letter.uncheck();
+  expect(await page.evaluate(() => localStorage.getItem("repere.letter-shortcut.v1"))).toBe("off");
+  await page.keyboard.press("Escape");
+  await page.locator(".review-title h1").click();
+  await page.keyboard.press("c");
+  await expect(browse).toHaveAttribute("aria-pressed", "true");
+  await expect(comment).not.toHaveAttribute("aria-keyshortcuts");
+  await page.reload();
+  await expect(site.getByRole("heading", { name: "Interactive website fixture" })).toBeVisible();
+  await page.locator(".review-title h1").click();
+  await page.keyboard.press("c");
+  await expect(browse).toHaveAttribute("aria-pressed", "true");
 });

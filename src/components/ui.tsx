@@ -1,21 +1,29 @@
 "use client";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { X, LoaderCircle } from "lucide-react";
+import { X, LoaderCircle, CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { initials } from "@/lib/client";
 import { useTranslations } from "next-intl";
 
+/** The pin-shaped mark shared by the favicon, the app and the marketing website. */
+export function BrandMark({ className = "brand-mark" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <rect x="6" y="5" width="51" height="54" rx="19" fill="currentColor" />
+      <path d="M6 36h20v23H6z" fill="currentColor" />
+      <circle cx="31" cy="27" r="9" fill="none" stroke="#fff" strokeWidth="6" />
+    </svg>
+  );
+}
 export function Logo({ compact = false }: { compact?: boolean }) {
   const t = useTranslations("common");
   return (
     <Link href="/" className="brand" aria-label={t("home")}>
-      <span className="brand-mark">
-        <span />
-      </span>
+      <BrandMark />
       {!compact && (
-        <>
+        <span>
           repère<span className="brand-dot">.</span>
-        </>
+        </span>
       )}
     </Link>
   );
@@ -31,7 +39,7 @@ export function Spinner({ label }: { label?: string }) {
   const t = useTranslations("common");
   return (
     <span className="loading-inline">
-      <LoaderCircle size={18} className="spin" />
+      <LoaderCircle size={18} className="spin" aria-hidden="true" />
       {label ?? t("loading")}
     </span>
   );
@@ -80,7 +88,8 @@ export function Modal({
 export function ErrorBanner({ message }: { message: string }) {
   return message ? (
     <div className="error-banner" role="alert">
-      {message}
+      <CircleAlert size={16} aria-hidden="true" />
+      <span>{message}</span>
     </div>
   ) : null;
 }

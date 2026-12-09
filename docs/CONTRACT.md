@@ -39,7 +39,7 @@ The API currently accepts text comments. Reserved schema fields for audio and te
 
 ## Preview messages
 
-[`PreviewSession`](../shared/preview.ts) contains `{url,origin,targetUrl,channel,expiresAt}`. The injected `PreviewConfig` carries the initial optional locale. Parent commands are `init`, `locale`, `mode`, `pins`, `focus`, `draft`, `navigate`, `back`, `forward` and `reload`; bridge events are `ready`, `location`, `anchor`, `select` and `error`.
+[`PreviewSession`](../shared/preview.ts) contains `{url,origin,targetUrl,channel,expiresAt}`. The injected `PreviewConfig` carries the initial optional locale. Parent commands are `init`, `locale`, `mode`, `pins`, `focus`, `draft`, `navigate`, `back`, `forward` and `reload`; bridge events are `ready`, `location`, `anchor`, `select`, `shortcut` and `error`. `shortcut` carries only `action: "comment" | "browse"`: the bridge sends it for an unmodified <kbd>C</kbd> outside editable fields, or <kbd>Escape</kbd> in comment mode, so review shortcuts keep working while focus is inside the website.
 
 Messages are bound to a window source, exact origin and channel. Website payloads are validated before they become a draft and revalidated by the API on explicit publication. Use the shared protocol types rather than recreating partial message shapes.
 

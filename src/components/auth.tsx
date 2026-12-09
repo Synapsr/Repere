@@ -123,7 +123,11 @@ export function AuthForm({
               readOnly={pending}
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
+              aria-describedby="auth-name-hint"
             />
+            <p className="field-hint" id="auth-name-hint">
+              {t("nameHint")}
+            </p>
             <label htmlFor="auth-email">{t("email")}</label>
             <div className="input-with-icon">
               <Mail size={18} />
@@ -132,6 +136,9 @@ export function AuthForm({
                 name="email"
                 type="email"
                 autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 required
                 placeholder={t("emailPlaceholder")}
                 value={email}
@@ -249,11 +256,11 @@ export function LoginPage() {
         <OpenSourceFooter />
       </section>
       <aside className="login-art" aria-label={t("previewLabel")}>
-        <div className="art-topline">
+        <div className="art-topline" aria-hidden="true">
           <span>{t("previewEyebrow")}</span>
           <span className="tiny-cross">✳</span>
         </div>
-        <div className="art-composition">
+        <div className="art-composition" aria-hidden="true">
           <div className="art-browser">
             <div className="art-browser-bar">
               <span className="traffic">
@@ -306,21 +313,21 @@ export function LoginPage() {
             </div>
           </div>
           <span className="art-cursor">
-            <MousePointer2 size={29} fill="currentColor" />
+            <MousePointer2 size={26} fill="currentColor" />
             <span>Camille</span>
           </span>
         </div>
-        <div className="art-bottom">
-          <span className="art-step">
-            <b>01</b> {t("share")}
-          </span>
-          <span className="art-step">
-            <b>02</b> {t("annotate")}
-          </span>
-          <span className="art-step">
-            <b>03</b> {t("progress")}
-          </span>
-        </div>
+        <ol className="art-bottom">
+          <li className="art-step">
+            <b aria-hidden="true">1</b> {t("share")}
+          </li>
+          <li className="art-step">
+            <b aria-hidden="true">2</b> {t("annotate")}
+          </li>
+          <li className="art-step">
+            <b aria-hidden="true">3</b> {t("progress")}
+          </li>
+        </ol>
       </aside>
     </main>
   );

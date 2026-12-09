@@ -215,9 +215,8 @@ test("OTP, website creation, precise page comments and shared review work end to
   }
   await expect(site.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible();
   const iframeReloaded = page.waitForEvent("framenavigated", (candidate) => candidate === frame);
-  await projectOptions(page, true);
-  await page.getByRole("button", { name: "Actualiser le site" }).click();
-  await projectOptions(page, false);
+  // Back, forward and reload stay in the review bar, next to the modes.
+  await page.locator(".review-dock").getByRole("button", { name: "Actualiser le site" }).click();
   await iframeReloaded;
   await expect(site.locator('.forma-site[data-hydrated="true"]')).toBeVisible();
   await expect(site.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible({
@@ -226,6 +225,18 @@ test("OTP, website creation, precise page comments and shared review work end to
   await page.getByRole("button", { name: "Naviguer", exact: true }).click();
   await expect(heading).toHaveCSS("cursor", nativeHeadingCursor);
   await expect(websiteLink).toHaveCSS("cursor", nativeLinkCursor);
+  // The bridge forwards the review shortcuts while the website has focus.
+  await heading.click();
+  await page.keyboard.press("c");
+  await expect(page.getByRole("button", { name: "Commenter", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Naviguer", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await site.getByRole("button", { name: "Ajouter une idée" }).click();
   await expect(site.getByText("1 idée partagée", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Ouvrir le retour 1", exact: true }).click();
@@ -302,6 +313,22 @@ test("OTP, website creation, precise page comments and shared review work end to
       fullPage: true,
       animations: "disabled",
     });
+    // Preview sizes are offered where they matter: on screens wider than a phone.
+    await page.getByRole("button", { name: "Vue mobile" }).click();
+    await expect(page.getByRole("button", { name: "Vue mobile" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect
+      .poll(
+        async () => (await page.locator('iframe[title="Site en relecture"]').boundingBox())?.width,
+      )
+      .toBe(390);
+    await page.getByRole("button", { name: "Vue ordinateur" }).click();
+    await expect(page.getByRole("button", { name: "Vue ordinateur" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await page.setViewportSize({ width: 390, height: 844 });
     const hideFeedback = page
       .getByRole("complementary")
@@ -324,13 +351,8 @@ test("OTP, website creation, precise page comments and shared review work end to
     const resizedFrame = await page.locator('iframe[title="Site en relecture"]').boundingBox();
     expect(resizedFrame?.x).toBe(0);
     expect(resizedFrame?.width).toBe(390);
-    await projectOptions(page, true);
-    await page.getByRole("button", { name: "Vue mobile" }).click();
-    await expect(page.getByRole("button", { name: "Vue mobile" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await projectOptions(page, false);
+    // On a phone the preview already has the device width: no size choice is shown.
+    await expect(page.getByRole("button", { name: "Vue mobile" })).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
@@ -361,36 +383,41 @@ test("a PDF renders two pages and retains a precise point when changing pages an
   try {
     await page.goto("/");
     await page.getByRole("button", { name: "Nouveau projet", exact: true }).click();
-    await page.getByRole("button", { name: /Document PDF/ }).click();
-    await page
-      .getByLabel("Nom du projet", { exact: true })
-      .fill(`Document review ${testInfo.project.name}`);
-    await page.locator('input[type="file"]').setInputFiles({
+    // The project type follows the source: choosing a PDF replaces the address field.
+    const dialog = page.getByRole("dialog", { name: "Nouveau projet" });
+    await dialog.locator('input[type="file"]').setInputFiles({
       name: "brand-guidelines.pdf",
       mimeType: "application/pdf",
       buffer: pdfFixture(),
     });
+    await expect(dialog.getByLabel("Adresse du site")).toHaveCount(0);
+    await expect(dialog.getByLabel("Nom du projet", { exact: true })).toHaveValue(
+      "brand-guidelines",
+    );
+    await expect(dialog.getByLabel("Nom du projet", { exact: true })).toBeFocused();
+    await dialog
+      .getByLabel("Nom du projet", { exact: true })
+      .fill(`Document review ${testInfo.project.name}`);
     await page.getByRole("button", { name: "Créer le projet", exact: true }).click();
     await expect(page.getByLabel("PDF, page 1", { exact: true })).toBeVisible();
     await expect(page.getByText("Chargement du document…", { exact: true })).not.toBeVisible({
       timeout: 30_000,
     });
-    await projectOptions(page, true);
+    // PDF pagination and zoom stay visible below the document.
     await expect(page.getByRole("button", { name: "Page PDF suivante" })).toBeEnabled();
     await page.getByRole("button", { name: "Page PDF suivante" }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.getByText("Chargement du document…", { exact: true })).not.toBeVisible();
-    await projectOptions(page, false);
     await page.getByRole("button", { name: "Commenter", exact: true }).click();
     await page.getByLabel("PDF, page 2", { exact: true }).click({ position: { x: 180, y: 160 } });
+    await expect(page.locator(".pdf-page .annotation-pin.is-draft")).toBeVisible();
     await page.getByLabel("Votre commentaire").fill("Ajuster cette zone sur la deuxième page.");
     await publishComment(page, "Publier", "Ajuster cette zone sur la deuxième page.");
     await expect(page.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible();
-    await projectOptions(page, true);
+    await expect(page.locator(".pdf-page .annotation-pin.is-draft")).toHaveCount(0);
     await page.getByRole("button", { name: "Page PDF précédente" }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("1");
     await expect(page.getByRole("button", { name: "Retour 1", exact: true })).not.toBeVisible();
-    await projectOptions(page, false);
     await page.getByRole("button", { name: "Ouvrir le retour 1", exact: true }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible();
@@ -424,7 +451,6 @@ test("a PDF renders two pages and retains a precise point when changing pages an
       (element as HTMLElement & { renderObserver?: MutationObserver }).renderObserver = observer;
     });
     await page.getByRole("button", { name: "Ouvrir le retour 1", exact: true }).click();
-    await projectOptions(page, true);
     await page.getByLabel("Numéro de page PDF").fill("02");
     await expect(pdfPage).toHaveAttribute("aria-busy", "false");
     await expect(page.locator(".pdf-loading")).toBeHidden();
@@ -445,12 +471,10 @@ test("a PDF renders two pages and retains a precise point when changing pages an
         };
       }),
     ).toEqual({ bitmapChanges: 0, loadingChanges: 0 });
-    await projectOptions(page, true);
     await page.getByRole("button", { name: "Agrandir le PDF" }).click();
     await expect(page.getByText("125 %", { exact: true })).toBeVisible();
     expect(await pin.getAttribute("style")).toBe(beforeZoom);
     await page.reload();
-    await projectOptions(page, false);
     await page.getByRole("button", { name: "Ouvrir le retour 1", exact: true }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible();
@@ -562,7 +586,6 @@ test("archived projects retain owner-readable feedback and PDFs without starting
       timeout: 30_000,
     });
     await expect(page.getByRole("button", { name: "Commenter", exact: true })).toBeDisabled();
-    await projectOptions(page, true);
     await page.getByRole("button", { name: "Page PDF suivante" }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.getByLabel("PDF, page 2", { exact: true })).toBeVisible();

@@ -32,9 +32,11 @@ export function initials(name: string) {
     .toUpperCase();
 }
 export function relativeDate(date: string, locale: Locale = "en") {
-  const hours = Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 3600000));
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 60000));
+  const hours = Math.floor(minutes / 60);
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  if (hours < 1) return relative.format(0, "second");
+  if (minutes < 1) return relative.format(0, "second");
+  if (minutes < 60) return relative.format(-minutes, "minute");
   if (hours < 24) return relative.format(-hours, "hour");
   if (hours < 48) return relative.format(-1, "day");
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(date));

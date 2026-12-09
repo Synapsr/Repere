@@ -3,9 +3,12 @@
 import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { Languages } from "lucide-react";
+import { ChevronDown, Languages } from "lucide-react";
 import { api } from "@/lib/client";
 
+const names = { en: "English", fr: "Français" } as const;
+
+/** A native select keeps keyboard and screen-reader behavior; the visible label can be shortened. */
 export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   const locale = useLocale();
   const t = useTranslations("common");
@@ -15,7 +18,12 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={`language-switcher${compact ? " compact" : ""}`}>
-      <Languages size={15} aria-hidden="true" />
+      <Languages size={16} aria-hidden="true" />
+      <span className="language-current" aria-hidden="true">
+        <span className="language-long">{names[locale]}</span>
+        <span className="language-short">{locale.toUpperCase()}</span>
+      </span>
+      <ChevronDown size={14} aria-hidden="true" />
       <select
         aria-label={t("language")}
         value={locale}
@@ -37,10 +45,10 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
         }}
       >
         <option value="en" lang="en">
-          {compact ? "EN" : "English"}
+          {names.en}
         </option>
         <option value="fr" lang="fr">
-          {compact ? "FR" : "Français"}
+          {names.fr}
         </option>
       </select>
       {error && (
