@@ -3,7 +3,7 @@ import { Tooltip } from "./tooltip";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowLeft, ArrowRight, RotateCw, ExternalLink, Link2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, RotateCw, ExternalLink, Link2, X } from "lucide-react";
 import type { CaptureInput, Feedback, WebsiteAnchor } from "../../shared/types";
 import type { PreviewCommand, PreviewEvent, PreviewSession } from "../../shared/preview";
 import { parseWebsiteAnchorForOrigin } from "../../shared/validation";
@@ -417,36 +417,41 @@ export function WebsiteViewer({
         )}
         {status === "error" && (
           <div className="viewer-state" role="status">
-            <Link2 size={26} />
+            <span className="viewer-state-icon" aria-hidden="true">
+              <Link2 size={24} />
+            </span>
             <h3>{t("retryTitle")}</h3>
             <p>{errorMessage}</p>
-            <button className="button primary" onClick={reconnect}>
-              {t("retry")}
-              <RotateCw size={15} />
-            </button>
-            <a
-              className="button secondary"
-              href={currentUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t("openExternal")}
-              <ExternalLink size={15} />
-            </a>
+            <div className="viewer-state-actions">
+              <button className="button primary" onClick={reconnect}>
+                <RotateCw size={16} aria-hidden="true" />
+                {t("retry")}
+              </button>
+              <a
+                className="button secondary"
+                href={currentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("openExternal")}
+                <ExternalLink size={15} aria-hidden="true" />
+              </a>
+            </div>
           </div>
         )}
       </div>
       {errorMessage && status === "ready" && (
         <div className="viewer-notice" role="status">
-          {errorMessage}
+          <span>{errorMessage}</span>
           <button
+            className="icon-button"
             onClick={() => {
               setError("");
               setErrorCode(null);
             }}
             aria-label={t("dismiss")}
           >
-            ×
+            <X size={16} />
           </button>
         </div>
       )}

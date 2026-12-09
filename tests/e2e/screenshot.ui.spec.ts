@@ -3,12 +3,6 @@ import sharp from "sharp";
 import type { CaptureInput, Feedback, Project, ReviewData } from "../../shared/types";
 import { assertLocalWorkspaceEnvironment, authenticatedPage, createWebsite } from "./helpers";
 
-async function projectOptions(page: Page, open: boolean) {
-  const options = page.locator("details.review-options");
-  if (((await options.getAttribute("open")) !== null) !== open)
-    await options.locator("summary").click();
-}
-
 async function decodedImage(image: Locator) {
   await expect(image).toBeVisible();
   await expect
@@ -407,11 +401,9 @@ test("website and PDF points keep their original pixels and open a positioned la
     const pdf = ((await uploaded.json()) as { project: Project }).project;
     await page.goto(`/r/${pdf.shareToken}`);
     await expect(page.locator(".pdf-page")).toHaveAttribute("aria-busy", "false");
-    await projectOptions(page, true);
     await page.getByRole("button", { name: "Page PDF suivante", exact: true }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.locator(".pdf-page")).toHaveAttribute("aria-busy", "false");
-    await projectOptions(page, false);
     await page.getByRole("button", { name: "Commenter", exact: true }).click();
     await page.getByLabel("PDF, page 2", { exact: true }).click({ position: { x: 180, y: 160 } });
     await expect(page.locator(".new-feedback").getByRole("img")).toHaveCount(0);
@@ -430,11 +422,9 @@ test("website and PDF points keep their original pixels and open a positioned la
     const pdfScreenshot = `/api/reviews/${pdf.shareToken}/comments/${pdfComment.id}/screenshot`;
     const blue = await (await api.get(pdfScreenshot)).body();
     await expectPixel(blue, 0.7, 0.7, [20, 82, 209]);
-    await projectOptions(page, true);
     await page.getByRole("button", { name: "Page PDF précédente", exact: true }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("1");
     await expect(page.locator(".pdf-page")).toHaveAttribute("aria-busy", "false");
-    await projectOptions(page, false);
     expect(await (await api.get(pdfScreenshot)).body()).toEqual(blue);
     await page
       .locator(".feedback-card")

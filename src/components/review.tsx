@@ -1,5 +1,15 @@
 "use client";
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,10 +23,11 @@ import {
   Monitor,
   Smartphone,
   Check,
+  CheckCircle2,
+  Circle,
   X,
   ArrowUpRight,
   Send,
-  ChevronDown,
   Archive,
   RotateCcw,
   Copy,
@@ -60,6 +71,7 @@ type DraftCapture = {
 };
 
 const SIDEBAR_PREFERENCE = "repere.feedback-panel.v1";
+const COMPACT_LAYOUT = "(max-width: 700px)";
 
 function initialSidebarVisibility() {
   if (typeof window === "undefined") return true;
@@ -70,6 +82,35 @@ function initialSidebarVisibility() {
     // The panel still works when browser storage is unavailable.
   }
   return window.matchMedia("(min-width: 701px)").matches;
+}
+
+const noSubscription = () => () => {};
+/** Apple keyboards use ⌘ for the publishing shortcut; other platforms use Ctrl. */
+function useAppleKeyboard() {
+  return useSyncExternalStore(
+    noSubscription,
+    () => /Mac|iPhone|iPad/i.test(navigator.platform),
+    () => false,
+  );
+}
+
+/** Ctrl+Enter or ⌘+Enter submits the surrounding comment or reply form. */
+function submitOnShortcut(event: KeyboardEvent<HTMLTextAreaElement>) {
+  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing)
+    return;
+  event.preventDefault();
+  event.currentTarget.form?.requestSubmit();
+}
+
+/** A short location for a comment: the website path or the PDF page. */
+function anchorLocation(anchor: Anchor, page: (number: number) => string) {
+  if (anchor.type === "pdf") return page(anchor.page);
+  try {
+    const url = new URL(anchor.url);
+    return decodeURIComponent(url.pathname) + url.hash;
+  } catch {
+    return anchor.url;
+  }
 }
 
 export function Review({ token }: { token: string }) {
@@ -128,6 +169,7 @@ export function Review({ token }: { token: string }) {
   const captureId = useRef<string | null>(null);
   const captureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submitting = useRef(false);
+  const appleKeyboard = useAppleKeyboard();
   const clearDraft = useCallback(() => {
     captureId.current = null;
     if (captureTimer.current) clearTimeout(captureTimer.current);
@@ -207,7 +249,7 @@ export function Review({ token }: { token: string }) {
       )
         options.current.open = false;
     }
-    function escape(event: KeyboardEvent) {
+    function escape(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape" && options.current?.open) {
         options.current.open = false;
         options.current.querySelector("summary")?.focus();
@@ -329,13 +371,13 @@ export function Review({ token }: { token: string }) {
       <main className="review-auth">
         <header>
           <Logo />
-          <span className="pill">{t("invitation")}</span>
-          <LanguageSwitcher compact />
+          <span className="pill accent">{t("invitation")}</span>
+          <LanguageSwitcher />
         </header>
         <div className="review-auth-content">
           <div className="invited-project">
-            <span className="invited-icon">
-              {data.project.type === "website" ? <Globe size={24} /> : <FileText size={24} />}
+            <span className="invited-icon" aria-hidden="true">
+              {data.project.type === "website" ? <Globe size={22} /> : <FileText size={22} />}
             </span>
             <span>{t("welcome")}</span>
             <h2>{data.project.name}</h2>
@@ -365,8 +407,16 @@ export function Review({ token }: { token: string }) {
   const effectiveMode = readOnly ? "browse" : mode;
   const comments = data.comments.filter((c) => filter === "all" || c.status === filter);
   const openCount = data.comments.filter((c) => c.status === "open").length;
+  const shareUrl =
+    typeof window !== "undefined" ? `${window.location.origin}/r/${project.shareToken}` : "";
+  const page = (number: number) => t("page", { number });
+  function startCommenting() {
+    setMode("comment");
+    // On narrow screens the panel covers the project: hide it so the next tap places a point.
+    if (window.matchMedia(COMPACT_LAYOUT).matches) setShowSidebar(false);
+  }
   return (
-    <div className="review-layout">
+    <div className={`review-layout${effectiveMode === "comment" ? " is-comment-mode" : ""}`}>
       <header className="review-header">
         <div className="review-project-heading">
           <Tooltip content={t("back")} side="bottom" asChild>
@@ -378,20 +428,22 @@ export function Review({ token }: { token: string }) {
               <ArrowLeft size={19} />
             </Link>
           </Tooltip>
+          <span className="review-type" aria-hidden="true">
+            {project.type === "website" ? <Globe size={16} /> : <FileText size={16} />}
+          </span>
           <Tooltip content={project.name} side="bottom" asChild>
             <h1>{project.name}</h1>
           </Tooltip>
           {readOnly && (
-            <Tooltip content={t("archived")} side="bottom">
-              <span className="review-archived" aria-label={t("archived")}>
-                <Archive size={15} />
-              </span>
-            </Tooltip>
+            <span className="pill review-archived">
+              <Archive size={13} aria-hidden="true" />
+              <span>{t("archived")}</span>
+            </span>
           )}
         </div>
         <div className="mode-switch" role="group" aria-label={t("mode")}>
           <button
-            className={effectiveMode === "browse" ? "active" : ""}
+            className="mode-browse"
             aria-label={t("browse")}
             aria-pressed={effectiveMode === "browse"}
             disabled={busy}
@@ -400,20 +452,23 @@ export function Review({ token }: { token: string }) {
               clearDraft();
             }}
           >
-            <MousePointer2 size={15} />
+            <MousePointer2 size={16} aria-hidden="true" />
             <span>{t("browse")}</span>
           </button>
           <button
-            className={effectiveMode === "comment" ? "active" : ""}
+            className="mode-comment"
             aria-label={t("comment")}
             aria-pressed={effectiveMode === "comment"}
             onClick={() => setMode("comment")}
             disabled={busy || readOnly}
           >
-            <MessageCirclePlus size={15} />
+            <MessageCirclePlus size={16} aria-hidden="true" />
             <span>{t("comment")}</span>
           </button>
         </div>
+        <p className="sr-only" role="status">
+          {effectiveMode === "comment" ? t("commentModeHint") : ""}
+        </p>
         <div className="review-header-actions">
           <Tooltip content={t(showSidebar ? "hideFeedback" : "showFeedback")} side="bottom" asChild>
             <button
@@ -424,24 +479,32 @@ export function Review({ token }: { token: string }) {
               aria-controls="review-feedback"
               onClick={() => toggleSidebar(!showSidebar)}
             >
-              {showSidebar ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
+              {showSidebar ? <PanelRightClose size={19} /> : <PanelRightOpen size={19} />}
+              {!showSidebar && openCount > 0 && (
+                <span className="toggle-badge" aria-hidden="true">
+                  {openCount > 99 ? "99+" : openCount}
+                </span>
+              )}
             </button>
           </Tooltip>
           <Tooltip content={t(readOnly ? "shareArchived" : "share")} side="bottom">
             <button
               className="button primary share-button"
-              onClick={() => setShare(true)}
+              onClick={() => {
+                setShareCopied(false);
+                setShare(true);
+              }}
               disabled={readOnly}
               aria-label={t("share")}
             >
-              <Share2 size={15} />
+              <Share2 size={16} aria-hidden="true" />
               <span>{t("share")}</span>
             </button>
           </Tooltip>
           <details className="review-options" ref={options}>
             <Tooltip content={t("options")} side="bottom" asChild>
               <summary className="icon-button" aria-label={t("options")}>
-                <MoreHorizontal size={21} />
+                <MoreHorizontal size={20} />
               </summary>
             </Tooltip>
             <div className="review-options-panel">
@@ -449,20 +512,22 @@ export function Review({ token }: { token: string }) {
               {project.type === "website" && !readOnly && (
                 <div className="review-option-row">
                   <span>{t("viewport")}</span>
-                  <div className="viewport-switch" role="group" aria-label={t("viewport")}>
+                  <div
+                    className="segmented viewport-switch"
+                    role="group"
+                    aria-label={t("viewport")}
+                  >
                     <Tooltip content={t("desktop")} asChild>
                       <button
-                        className={viewport === "desktop" ? "active" : ""}
                         aria-label={t("desktop")}
                         aria-pressed={viewport === "desktop"}
                         onClick={() => setViewport("desktop")}
                       >
-                        <Monitor size={17} />
+                        <Monitor size={16} />
                       </button>
                     </Tooltip>
                     <Tooltip content={t("mobile")} asChild>
                       <button
-                        className={viewport === "mobile" ? "active" : ""}
                         aria-label={t("mobile")}
                         aria-pressed={viewport === "mobile"}
                         onClick={() => setViewport("mobile")}
@@ -475,31 +540,35 @@ export function Review({ token }: { token: string }) {
               )}
               <div className="review-option-row">
                 <span>{t("language")}</span>
-                <LanguageSwitcher compact />
+                <LanguageSwitcher />
               </div>
-              {project.type === "website" && !readOnly && (
-                <button
-                  className="review-option-action"
-                  onClick={() => {
-                    if (options.current) options.current.open = false;
-                    setOnboardingOpen(true);
-                  }}
-                >
-                  <CircleHelp size={16} />
-                  {t("onboardingReplay")}
-                </button>
-              )}
-              {data.canManage && (
-                <button
-                  className="review-option-action"
-                  onClick={() => {
-                    if (options.current) options.current.open = false;
-                    setSettings(true);
-                  }}
-                >
-                  <SlidersHorizontal size={16} />
-                  {t("settings")}
-                </button>
+              {((project.type === "website" && !readOnly) || data.canManage) && (
+                <div className="review-option-actions">
+                  {project.type === "website" && !readOnly && (
+                    <button
+                      className="review-option-action"
+                      onClick={() => {
+                        if (options.current) options.current.open = false;
+                        setOnboardingOpen(true);
+                      }}
+                    >
+                      <CircleHelp size={17} aria-hidden="true" />
+                      {t("onboardingReplay")}
+                    </button>
+                  )}
+                  {data.canManage && (
+                    <button
+                      className="review-option-action"
+                      onClick={() => {
+                        if (options.current) options.current.open = false;
+                        setSettings(true);
+                      }}
+                    >
+                      <SlidersHorizontal size={17} aria-hidden="true" />
+                      {t("settings")}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </details>
@@ -509,11 +578,14 @@ export function Review({ token }: { token: string }) {
         <main className="review-canvas">
           {project.type === "website" && readOnly ? (
             <div className="viewer-archived" role="status">
-              <Archive size={28} />
+              <span className="viewer-state-icon" aria-hidden="true">
+                <Archive size={24} />
+              </span>
               <h2>{t("archivedTitle")}</h2>
               <p>{t("archivedDescription")}</p>
               {data.canManage && (
                 <button className="button secondary" onClick={() => setSettings(true)}>
+                  <SlidersHorizontal size={16} aria-hidden="true" />
                   {t("settings")}
                 </button>
               )}
@@ -541,6 +613,7 @@ export function Review({ token }: { token: string }) {
               token={token}
               mode={effectiveMode}
               comments={comments}
+              draft={pendingAnchor?.type === "pdf" ? pendingAnchor : null}
               onAnchor={anchor}
               onCapture={receivedCapture}
               onCover={
@@ -549,7 +622,6 @@ export function Review({ token }: { token: string }) {
               selected={selected}
               onSelect={choose}
               focus={focus}
-              controlsHost={controlsHost}
             />
           )}
         </main>
@@ -561,10 +633,7 @@ export function Review({ token }: { token: string }) {
           aria-hidden={!showSidebar}
         >
           <div className="feedback-heading">
-            <h2>
-              {t("feedback")}
-              <span>{data.comments.length}</span>
-            </h2>
+            <h2>{t("feedback")}</h2>
             <div className="feedback-heading-actions">
               {data.canManage && openCount > 0 && filter !== "resolved" && (
                 <CopyPromptButton projectId={project.id} onError={setError} />
@@ -575,34 +644,23 @@ export function Review({ token }: { token: string }) {
                   aria-label={t("hideFeedback")}
                   onClick={() => toggleSidebar(false)}
                 >
-                  <PanelRightClose size={17} />
+                  <PanelRightClose size={18} />
                 </button>
               </Tooltip>
             </div>
           </div>
-          <div className="feedback-filters">
-            <button
-              className={filter === "open" ? "active" : ""}
-              aria-pressed={filter === "open"}
-              onClick={() => setFilter("open")}
-            >
+          <div className="segmented feedback-filters" role="group" aria-label={t("filters")}>
+            <button aria-pressed={filter === "open"} onClick={() => setFilter("open")}>
               {t("open")}
-              <span>{openCount}</span>
+              <span className="count">{openCount}</span>
             </button>
-            <button
-              className={filter === "resolved" ? "active" : ""}
-              aria-pressed={filter === "resolved"}
-              onClick={() => setFilter("resolved")}
-            >
+            <button aria-pressed={filter === "resolved"} onClick={() => setFilter("resolved")}>
               {t("resolved")}
-              <span>{data.comments.length - openCount}</span>
+              <span className="count">{data.comments.length - openCount}</span>
             </button>
-            <button
-              className={filter === "all" ? "active" : ""}
-              aria-pressed={filter === "all"}
-              onClick={() => setFilter("all")}
-            >
+            <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
               {t("all")}
+              <span className="count">{data.comments.length}</span>
             </button>
           </div>
           <ErrorBanner message={error} />
@@ -610,10 +668,9 @@ export function Review({ token }: { token: string }) {
             {pendingAnchor && !readOnly && (
               <form className="new-feedback" onSubmit={submit}>
                 <div className="new-feedback-title">
-                  <span className="draft-pin">
-                    <MessageCircle size={15} />
-                  </span>
+                  <span className="draft-pin" aria-hidden="true" />
                   <strong>{t("newComment")}</strong>
+                  <span className="anchor-location">{anchorLocation(pendingAnchor, page)}</span>
                   <Tooltip content={t("cancelComment")} asChild>
                     <button
                       className="icon-button"
@@ -626,31 +683,30 @@ export function Review({ token }: { token: string }) {
                     </button>
                   </Tooltip>
                 </div>
-                {pendingAnchor.type === "pdf" && (
-                  <span className="anchor-location">
-                    {t("page", { number: pendingAnchor.page })}
-                  </span>
-                )}
                 <textarea
                   aria-label={t("yourComment")}
+                  aria-describedby="new-feedback-shortcut"
                   placeholder={t("commentPlaceholder")}
                   value={body}
                   maxLength={10000}
                   disabled={busy}
                   onChange={(e) => setBody(e.target.value)}
+                  onKeyDown={submitOnShortcut}
                   rows={4}
                   autoFocus
                   required
                 />
                 <div className="new-feedback-footer">
-                  <Avatar name={data.user.name} size="small" />
-                  <button className="button primary" disabled={busy || !body.trim()}>
+                  <span className="shortcut-hint" id="new-feedback-shortcut">
+                    {t(appleKeyboard ? "shortcutHintMac" : "shortcutHint")}
+                  </span>
+                  <button className="button primary small" disabled={busy || !body.trim()}>
                     {busy ? (
                       <Spinner label={t("sending")} />
                     ) : (
                       <>
                         {t("publish")}
-                        <Send size={14} />
+                        <Send size={14} aria-hidden="true" />
                       </>
                     )}
                   </button>
@@ -662,6 +718,7 @@ export function Review({ token }: { token: string }) {
                   <FeedbackCard
                     key={comment.id}
                     comment={comment}
+                    location={anchorLocation(comment.anchor, page)}
                     selected={selected === comment.id}
                     onSelect={() => choose(comment.id)}
                     onStatus={() => updateStatus(comment)}
@@ -677,7 +734,13 @@ export function Review({ token }: { token: string }) {
                 ))
               : (!pendingAnchor || readOnly) && (
                   <div className="feedback-empty">
-                    <MessageCircle size={25} aria-hidden="true" />
+                    <span className="feedback-empty-icon" aria-hidden="true">
+                      {filter === "open" && data.comments.length ? (
+                        <CheckCircle2 size={22} />
+                      ) : (
+                        <MessageCircle size={22} />
+                      )}
+                    </span>
                     <h3>
                       {filter === "resolved"
                         ? t("emptyResolved")
@@ -685,15 +748,18 @@ export function Review({ token }: { token: string }) {
                           ? t("emptyOpen")
                           : t("empty")}
                     </h3>
-                    {!readOnly && (
-                      <p>
-                        {filter === "resolved"
-                          ? t("emptyResolvedHint")
-                          : !data.comments.length
-                            ? t("emptyHint")
-                            : null}
-                      </p>
+                    {!readOnly && (filter === "resolved" || !data.comments.length) && (
+                      <p>{filter === "resolved" ? t("emptyResolvedHint") : t("emptyHint")}</p>
                     )}
+                    {!readOnly &&
+                      filter !== "resolved" &&
+                      !data.comments.length &&
+                      effectiveMode === "browse" && (
+                        <button className="button secondary small" onClick={startCommenting}>
+                          <MessageCirclePlus size={16} aria-hidden="true" />
+                          {t("startCommenting")}
+                        </button>
+                      )}
                   </div>
                 )}
           </div>
@@ -713,33 +779,30 @@ export function Review({ token }: { token: string }) {
           </p>
           <label htmlFor="share-url">{t("shareLink")}</label>
           <div className="share-input">
-            <input
-              id="share-url"
-              readOnly
-              value={
-                typeof window !== "undefined"
-                  ? `${window.location.origin}/r/${project.shareToken}`
-                  : ""
-              }
-              onFocus={(e) => e.target.select()}
-            />
+            <input id="share-url" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
             <button
               className="button primary"
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(
-                    `${window.location.origin}/r/${project.shareToken}`,
-                  );
+                  await navigator.clipboard.writeText(shareUrl);
                   setShareCopied(true);
                 } catch {
                   document.getElementById("share-url")?.focus();
                 }
               }}
             >
-              {shareCopied ? <Check size={16} /> : <Copy size={16} />}
+              {shareCopied ? (
+                <Check size={16} aria-hidden="true" />
+              ) : (
+                <Copy size={16} aria-hidden="true" />
+              )}
               {shareCopied ? t("copied") : t("copy")}
             </button>
           </div>
+          <p className="field-hint share-hint">{t("shareHint")}</p>
+          <span className="sr-only" role="status">
+            {shareCopied ? t("copied") : ""}
+          </span>
         </Modal>
       )}
       {settings && (
@@ -751,6 +814,7 @@ export function Review({ token }: { token: string }) {
 
 function FeedbackCard({
   comment,
+  location,
   selected,
   onSelect,
   onStatus,
@@ -762,6 +826,7 @@ function FeedbackCard({
   onReply,
 }: {
   comment: Feedback;
+  location: string;
   selected: boolean;
   onSelect: () => void;
   onStatus: () => void;
@@ -777,6 +842,13 @@ function FeedbackCard({
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const replyInput = useRef<HTMLTextAreaElement>(null);
+  const focusReply = useRef(false);
+  const resolved = comment.status === "resolved";
+  useEffect(() => {
+    if (selected && focusReply.current) replyInput.current?.focus();
+    focusReply.current = false;
+  }, [selected]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (readOnly || !reply.trim()) return;
@@ -795,44 +867,75 @@ function FeedbackCard({
       setBusy(false);
     }
   }
+  /** Clicking the comment text is a pointer shortcut; keyboard users use the open button. */
+  function selectFromCard(event: MouseEvent<HTMLDivElement>) {
+    // Portaled menus and dialogs bubble through React; only direct card content selects.
+    if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+    if (event.target.closest("button, a, input, textarea, select")) return;
+    if (window.getSelection()?.toString()) return;
+    onSelect();
+  }
   return (
-    <article className={`feedback-card ${selected ? "selected" : ""}`}>
-      <div className="feedback-card-heading">
-        <button
-          className="feedback-select"
-          onClick={onSelect}
-          aria-label={t("openComment", { number: comment.number })}
-        >
-          <span className={`feedback-number ${comment.status === "resolved" ? "resolved" : ""}`}>
-            {comment.number}
+    <article
+      className={`feedback-card${selected ? " selected" : ""}${resolved ? " is-resolved" : ""}`}
+    >
+      <div className="feedback-card-main" onClick={selectFromCard}>
+        <div className="feedback-card-heading">
+          <button
+            className="feedback-select"
+            onClick={onSelect}
+            aria-label={t("openComment", { number: comment.number })}
+          >
+            <span className={`feedback-number${resolved ? " resolved" : ""}`}>
+              {comment.number}
+            </span>
+            <span className="feedback-author-name">{comment.author.name}</span>
+          </button>
+          <time className="feedback-time" dateTime={comment.createdAt}>
+            {relativeDate(comment.createdAt, locale)}
+          </time>
+          <FeedbackActions
+            comment={comment}
+            token={token}
+            canResolve={canResolve}
+            canCopyPrompt={canCopyPrompt}
+            onStatus={onStatus}
+            onSelect={onSelect}
+            onPromptError={onPromptError}
+          />
+        </div>
+        <p className="feedback-text">{comment.body}</p>
+        <div className="feedback-card-meta">
+          <span className="feedback-location" title={location}>
+            {comment.anchor.type === "pdf" ? (
+              <FileText size={13} aria-hidden="true" />
+            ) : (
+              <Globe size={13} aria-hidden="true" />
+            )}
+            <span>{location}</span>
           </span>
-          <span className="feedback-author-name">{comment.author.name}</span>
-          <ArrowUpRight size={13} />
-        </button>
-        <FeedbackActions
-          comment={comment}
-          token={token}
-          canResolve={canResolve}
-          canCopyPrompt={canCopyPrompt}
-          onStatus={onStatus}
-          onSelect={onSelect}
-          onPromptError={onPromptError}
-        />
-      </div>
-      <button className="feedback-content" onClick={onSelect}>
-        <span className="feedback-text">{comment.body}</span>
-      </button>
-      <div className="feedback-card-meta">
-        <time dateTime={comment.createdAt}>{relativeDate(comment.createdAt, locale)}</time>
-        <button className="reply-expand" onClick={onSelect}>
-          <MessageCircle size={12} />
-          {comment.replies.length
-            ? t("replyCount", { count: comment.replies.length })
-            : readOnly
-              ? t("readOnly")
-              : t("reply")}
-          <ChevronDown size={12} />
-        </button>
+          {resolved && (
+            <span className="feedback-status">
+              <CheckCircle2 size={13} aria-hidden="true" />
+              {t("resolvedStatus")}
+            </span>
+          )}
+          <button
+            className="reply-expand"
+            onClick={() => {
+              focusReply.current = !readOnly;
+              if (selected) replyInput.current?.focus();
+              onSelect();
+            }}
+          >
+            <MessageCircle size={13} aria-hidden="true" />
+            {comment.replies.length
+              ? t("replyCount", { count: comment.replies.length })
+              : readOnly
+                ? t("readOnly")
+                : t("reply")}
+          </button>
+        </div>
       </div>
       {selected && (
         <div className="replies">
@@ -853,19 +956,43 @@ function FeedbackCard({
           ) : (
             <form onSubmit={submit}>
               <textarea
+                ref={replyInput}
                 aria-label={t("replyTo", { number: comment.number })}
                 rows={2}
                 placeholder={t("replyPlaceholder")}
                 maxLength={10000}
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
+                onKeyDown={submitOnShortcut}
                 required
               />
               <ErrorBanner message={error} />
-              <button className="button primary reply-submit" disabled={busy || !reply.trim()}>
-                {busy ? t("sending") : t("reply")}
-                <Send size={13} />
-              </button>
+              <div className="reply-actions">
+                {canResolve && (
+                  <button
+                    type="button"
+                    className="button ghost small"
+                    aria-label={t(resolved ? "reopenComment" : "resolveComment", {
+                      number: comment.number,
+                    })}
+                    onClick={onStatus}
+                  >
+                    {resolved ? (
+                      <Circle size={15} aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 size={15} aria-hidden="true" />
+                    )}
+                    {t(resolved ? "reopen" : "resolve")}
+                  </button>
+                )}
+                <button
+                  className="button primary small reply-submit"
+                  disabled={busy || !reply.trim()}
+                >
+                  {busy ? t("sending") : t("reply")}
+                  <Send size={13} aria-hidden="true" />
+                </button>
+              </div>
             </form>
           )}
         </div>
@@ -928,23 +1055,29 @@ function ProjectSettings({
   return (
     <Modal title={t("settings")} onClose={onClose}>
       <form
+        className="settings-name"
         onSubmit={(e) => {
           e.preventDefault();
           void update({ name });
         }}
       >
         <label htmlFor="settings-name">{t("projectName")}</label>
-        <input
-          id="settings-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          maxLength={120}
-        />
-        <button className="button primary settings-save" disabled={busy}>
-          {t("save")}
-          <Check size={15} />
-        </button>
+        <div className="settings-inline">
+          <input
+            id="settings-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            maxLength={120}
+          />
+          <button
+            className="button primary settings-save"
+            disabled={busy || !name.trim() || name === data.project.name}
+          >
+            <Check size={16} aria-hidden="true" />
+            {t("save")}
+          </button>
+        </div>
       </form>
       <ProjectCoverSettings project={data.project} onUpdated={onUpdated} />
       {(workspaces.length > 1 || workspaceError) && (
@@ -960,26 +1093,30 @@ function ProjectSettings({
                 void update({ workspaceId });
               }}
             >
-              <label htmlFor="project-workspace">{t("destinationWorkspace")}</label>
-              <select
-                id="project-workspace"
-                value={workspaceId}
-                onChange={(event) => setWorkspaceId(event.target.value)}
-                disabled={busy}
-              >
-                {workspaces.map((workspace) => (
-                  <option key={workspace.id} value={workspace.id}>
-                    {workspace.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="button secondary"
-                disabled={busy || workspaceId === data.project.workspaceId}
-              >
-                {t("moveProject")}
-                <ArrowUpRight size={15} />
-              </button>
+              <label htmlFor="project-workspace" className="sr-only">
+                {t("destinationWorkspace")}
+              </label>
+              <div className="settings-inline">
+                <select
+                  id="project-workspace"
+                  value={workspaceId}
+                  onChange={(event) => setWorkspaceId(event.target.value)}
+                  disabled={busy}
+                >
+                  {workspaces.map((workspace) => (
+                    <option key={workspace.id} value={workspace.id}>
+                      {workspace.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="button secondary"
+                  disabled={busy || workspaceId === data.project.workspaceId}
+                >
+                  {t("moveProject")}
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </button>
+              </div>
             </form>
           )}
         </div>
@@ -992,21 +1129,28 @@ function ProjectSettings({
           disabled={busy}
           onClick={() => update({ archived: !data.project.archived })}
         >
-          <Archive size={16} />
+          <Archive size={16} aria-hidden="true" />
           {t(data.project.archived ? "unarchiveAction" : "archiveAction")}
         </button>
       </div>
       <div className="settings-section">
         <h3>{t("renewTitle")}</h3>
         <p>{t(rotate ? "renewConfirmDescription" : "renewDescription")}</p>
-        <button
-          className="button secondary"
-          disabled={busy}
-          onClick={() => (rotate ? update({ rotateShareToken: true }) : setRotate(true))}
-        >
-          <RotateCcw size={15} />
-          {t(rotate ? "renewConfirm" : "renew")}
-        </button>
+        <div className="settings-actions">
+          <button
+            className={rotate ? "button danger" : "button secondary"}
+            disabled={busy}
+            onClick={() => (rotate ? update({ rotateShareToken: true }) : setRotate(true))}
+          >
+            <RotateCcw size={15} aria-hidden="true" />
+            {t(rotate ? "renewConfirm" : "renew")}
+          </button>
+          {rotate && (
+            <button className="button ghost" disabled={busy} onClick={() => setRotate(false)}>
+              {t("cancel")}
+            </button>
+          )}
+        </div>
       </div>
       <ErrorBanner message={error} />
     </Modal>

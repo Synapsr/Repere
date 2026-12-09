@@ -30,6 +30,7 @@ import {
   BookOpen,
   Copy,
   Check,
+  X,
 } from "lucide-react";
 import type { Project, User, Workspace } from "../../shared/types";
 import { api, relativeDate } from "@/lib/client";
@@ -91,50 +92,74 @@ export function CreateProject({
   }
   return (
     <Modal title={t("newProjectTitle")} onClose={onClose}>
-      <div className="project-type-switch">
-        <button className={type === "website" ? "selected" : ""} onClick={() => setType("website")}>
-          <Globe size={21} />
-          <strong>{t("website")} </strong>
-          <span>{t("websiteHint")} </span>
-        </button>
-        <button className={type === "pdf" ? "selected" : ""} onClick={() => setType("pdf")}>
-          <FileText size={21} />
-          <strong>{t("pdf")} </strong>
-          <span>{t("pdfHint")} </span>
-        </button>
-      </div>
       <form onSubmit={submit}>
-        <label htmlFor="project-name">{t("projectName")} </label>
-        <input
-          id="project-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t("projectPlaceholder")}
-          maxLength={120}
-          required
-          autoFocus
-        />
+        <fieldset className="project-type-switch">
+          <legend className="sr-only">{t("projectType")}</legend>
+          <label>
+            <input
+              type="radio"
+              name="project-type"
+              value="website"
+              checked={type === "website"}
+              onChange={() => setType("website")}
+            />
+            <Globe size={20} aria-hidden="true" />
+            <strong>{t("website")}</strong>
+            <span>{t("websiteHint")}</span>
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="project-type"
+              value="pdf"
+              checked={type === "pdf"}
+              onChange={() => setType("pdf")}
+            />
+            <FileText size={20} aria-hidden="true" />
+            <strong>{t("pdf")}</strong>
+            <span>{t("pdfHint")}</span>
+          </label>
+        </fieldset>
         {type === "website" ? (
           <>
-            <label htmlFor="project-url">{t("websiteUrl")} </label>
+            <label htmlFor="project-url">{t("websiteUrl")}</label>
             <div className="input-with-icon">
-              <Link2 size={17} />
+              <Link2 size={17} aria-hidden="true" />
               <input
                 id="project-url"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
+                onBlur={() => {
+                  // Suggest a name from the host; an existing name is never replaced.
+                  if (name.trim() || !url.trim()) return;
+                  try {
+                    const host = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).host;
+                    setName(host.replace(/^www\./, ""));
+                  } catch {
+                    /* The server reports invalid addresses on submit. */
+                  }
+                }}
                 placeholder={t("urlPlaceholder")}
+                inputMode="url"
+                autoComplete="url"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby="project-url-hint"
                 required
+                autoFocus
               />
             </div>
+            <p className="field-hint" id="project-url-hint">
+              {t("websiteUrlHint")}
+            </p>
           </>
         ) : (
           <>
-            <label htmlFor="project-file">{t("document")} </label>
+            <label htmlFor="project-file">{t("document")}</label>
             <label className="file-drop" htmlFor="project-file">
-              <Upload size={26} />
+              <Upload size={24} aria-hidden="true" />
               <strong>{file ? file.name : t("chooseFile")}</strong>
-              <span>{t("fileHelp")} </span>
+              <span>{t("fileHelp")}</span>
               <input
                 id="project-file"
                 type="file"
@@ -149,6 +174,15 @@ export function CreateProject({
             </label>
           </>
         )}
+        <label htmlFor="project-name">{t("projectName")}</label>
+        <input
+          id="project-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={t("projectPlaceholder")}
+          maxLength={120}
+          required
+        />
         <ErrorBanner message={error} />
         <div className="modal-footer">
           <button className="button secondary" type="button" onClick={onClose}>
@@ -160,7 +194,7 @@ export function CreateProject({
             ) : (
               <>
                 {t("createProject")}
-                <ArrowRight size={17} />
+                <ArrowRight size={17} aria-hidden="true" />
               </>
             )}
           </button>
@@ -298,6 +332,16 @@ function DashboardEntry() {
   );
 }
 
+/** A short, recognizable origin: the website host or the uploaded file name. */
+function projectOrigin(project: Project) {
+  if (project.type === "pdf") return project.fileName ?? "";
+  try {
+    return project.url ? new URL(project.url).host : "";
+  } catch {
+    return project.url ?? "";
+  }
+}
+
 function WorkspaceDashboard({
   user,
   workspace,
@@ -323,10 +367,11 @@ function WorkspaceDashboard({
   const [help, setHelp] = useState(false);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"active" | "archived">("active");
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<"all" | "website" | "pdf">("all");
   const [demoPending, setDemoPending] = useState(false);
   const [copiedId, setCopiedId] = useState("");
   const demoRequest = useRef<AbortController | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const loadFailure = useEffectEvent(() => t("loadError"));
   useEffect(() => {
     const controller = new AbortController();
@@ -350,6 +395,7 @@ function WorkspaceDashboard({
     };
   }, [workspace.id]);
   const activeProjects = projects.filter((p) => !p.archived);
+  const viewProjects = projects.filter((p) => p.archived === (view === "archived"));
   const openCount = activeProjects.reduce((sum, p) => sum + p.commentCount - p.resolvedCount, 0);
   const resolvedCount = activeProjects.reduce((sum, p) => sum + p.resolvedCount, 0);
   const filtered = useMemo(
@@ -358,7 +404,7 @@ function WorkspaceDashboard({
         (p) =>
           p.archived === (view === "archived") &&
           (filter === "all" || p.type === filter) &&
-          p.name.toLowerCase().includes(query.toLowerCase()),
+          p.name.toLowerCase().includes(query.trim().toLowerCase()),
       ),
     [projects, view, filter, query],
   );
@@ -387,6 +433,37 @@ function WorkspaceDashboard({
       if (!controller.signal.aborted) setDemoPending(false);
     }
   }
+  async function copyLink(project: Project) {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/r/${project.shareToken}`);
+      setCopiedId(project.id);
+      setTimeout(() => setCopiedId((current) => (current === project.id ? "" : current)), 2000);
+    } catch {
+      setError(t("copyError"));
+    }
+  }
+  const filters = [
+    { value: "all", label: t("allProjects"), count: viewProjects.length },
+    {
+      value: "website",
+      label: t("websites"),
+      icon: <Globe size={15} aria-hidden="true" />,
+      count: viewProjects.filter((p) => p.type === "website").length,
+    },
+    {
+      value: "pdf",
+      label: "PDF",
+      icon: <FileText size={15} aria-hidden="true" />,
+      count: viewProjects.filter((p) => p.type === "pdf").length,
+    },
+  ] as const;
+  const emptyState = query.trim()
+    ? "search"
+    : view === "archived"
+      ? "archive"
+      : filter !== "all"
+        ? "filter"
+        : "empty";
   return (
     <div className="dashboard-layout">
       <aside className="sidebar">
@@ -399,29 +476,32 @@ function WorkspaceDashboard({
           onCreated={onCreatedWorkspace}
           autoFocus={focusSwitcher}
         />
-        <nav aria-label={t("navigation")}>
+        <nav aria-label={t("navigation")} className="sidebar-nav">
           <button
-            className={view === "active" ? "nav-item active" : "nav-item"}
+            className="nav-item"
+            aria-current={view === "active" ? "page" : undefined}
             onClick={() => setView("active")}
           >
-            <LayoutGrid size={18} />
-            {t("projects")}
+            <LayoutGrid size={18} aria-hidden="true" />
+            <span>{t("projects")}</span>
             <span className="nav-count">{activeProjects.length}</span>
           </button>
           <button
-            className={view === "archived" ? "nav-item active" : "nav-item"}
+            className="nav-item"
+            aria-current={view === "archived" ? "page" : undefined}
             onClick={() => setView("archived")}
           >
-            <Archive size={18} />
-            {t("archives")}
+            <Archive size={18} aria-hidden="true" />
+            <span>{t("archives")}</span>
             <span className="nav-count">{projects.length - activeProjects.length}</span>
           </button>
         </nav>
         <div className="sidebar-bottom">
           <button className="nav-item" onClick={() => setHelp(true)}>
-            <BookOpen size={17} />
-            {t("guide")}
+            <BookOpen size={18} aria-hidden="true" />
+            <span>{t("guide")}</span>
           </button>
+          <LanguageSwitcher />
           <div className="sidebar-user">
             <Avatar name={user.name} />
             <div>
@@ -430,185 +510,253 @@ function WorkspaceDashboard({
                 <span>{user.email}</span>
               </Tooltip>
             </div>
-            <button
-              className="icon-button"
-              aria-label={t("signOut")}
-              onClick={async () => {
-                try {
-                  await api("/api/auth/logout", { method: "POST" });
-                  router.replace("/login");
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : t("logoutError"));
-                }
-              }}
-            >
-              <LogOut size={17} />
-            </button>
+            <Tooltip content={t("signOut")} asChild>
+              <button
+                className="icon-button"
+                aria-label={t("signOut")}
+                onClick={async () => {
+                  try {
+                    await api("/api/auth/logout", { method: "POST" });
+                    router.replace("/login");
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : t("logoutError"));
+                  }
+                }}
+              >
+                <LogOut size={18} />
+              </button>
+            </Tooltip>
           </div>
         </div>
       </aside>
       <div className="dashboard-main">
         <main className="dashboard-content">
           <div className="page-heading">
-            <div>
-              <h1>{view === "active" ? t("projects") : t("archives")}</h1>
-            </div>
+            <h1>{view === "active" ? t("projects") : t("archives")}</h1>
+            <p className="project-summary">
+              {view === "active" ? (
+                <>
+                  <span>{t("activeCount", { count: activeProjects.length })}</span>
+                  <span>{t("openCount", { count: openCount })}</span>
+                  {resolvedCount > 0 && <span>{t("resolvedCount", { count: resolvedCount })}</span>}
+                </>
+              ) : (
+                <span>{t("archivedCount", { count: viewProjects.length })}</span>
+              )}
+            </p>
             <div className="page-actions">
-              <LanguageSwitcher />
               <button className="button primary" onClick={() => setModal(true)}>
-                <Plus size={18} />
+                <Plus size={18} aria-hidden="true" />
                 {t("newProject")}
               </button>
             </div>
           </div>
-          <div className="project-summary" aria-label={t("summaryLabel")}>
-            <span>{t("activeCount", { count: activeProjects.length })}</span>
-            <span>{t("openCount", { count: openCount })}</span>
-            {resolvedCount > 0 && <span>{t("resolvedCount", { count: resolvedCount })}</span>}
-          </div>
-          <div className="project-toolbar">
-            <div className="filter-tabs" aria-label={t("projectType")}>
-              <button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>
-                {t("allProjects")}
-                <span>{projects.filter((p) => p.archived === (view === "archived")).length}</span>
-              </button>
-              <button
-                className={filter === "website" ? "active" : ""}
-                onClick={() => setFilter("website")}
-              >
-                <Globe size={15} />
-                {t("websites")}
-              </button>
-              <button className={filter === "pdf" ? "active" : ""} onClick={() => setFilter("pdf")}>
-                <FileText size={15} />
-                PDF
-              </button>
+          {(loading || projects.length > 0) && (
+            <div className="project-toolbar">
+              <div className="segmented filter-tabs" role="group" aria-label={t("projectType")}>
+                {filters.map((item) => (
+                  <button
+                    key={item.value}
+                    aria-pressed={filter === item.value}
+                    onClick={() => setFilter(item.value)}
+                  >
+                    {"icon" in item && item.icon}
+                    {item.label}
+                    <span className="count">{item.count}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="search-input">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  ref={searchInput}
+                  type="search"
+                  aria-label={t("search")}
+                  placeholder={t("searchPlaceholder")}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && query) {
+                      e.preventDefault();
+                      setQuery("");
+                    }
+                  }}
+                />
+                {query && (
+                  <button
+                    className="icon-button"
+                    aria-label={t("clearSearch")}
+                    onClick={() => {
+                      setQuery("");
+                      searchInput.current?.focus();
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="search-input">
-              <Search size={16} />
-              <input
-                aria-label={t("search")}
-                placeholder={t("searchPlaceholder")}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-          </div>
+          )}
           <ErrorBanner message={error} />
           {loading ? (
-            <div className="workspace-projects-loading" role="status">
-              <Spinner label={t("loading")} />
+            <div className="project-grid workspace-projects-loading" role="status">
+              <span className="sr-only">{t("loading")}</span>
+              {[0, 1, 2].map((item) => (
+                <div className="project-skeleton" key={item} aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              ))}
             </div>
           ) : filtered.length ? (
             <div className="project-grid">
-              {filtered.map((project, index) => (
-                <article
-                  className="project-card"
-                  key={project.id}
-                  style={{ animationDelay: `${index * 45}ms` }}
-                >
-                  <Link
-                    href={`/r/${project.shareToken}`}
-                    className={`project-preview preview-${project.type} preview-color-${index % 4}`}
-                    aria-label={t("openProject", { name: project.name })}
+              {filtered.map((project, index) => {
+                const pending = project.commentCount - project.resolvedCount;
+                const origin = projectOrigin(project);
+                return (
+                  <article
+                    className="project-card"
+                    key={project.id}
+                    style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
                   >
-                    <span className="project-type-badge">
-                      {project.type === "website" ? <Globe size={12} /> : <FileText size={12} />}
-                      {project.type === "website" ? t("websiteBadge") : t("pdf")}
-                    </span>
-                    <ProjectCover project={project} />
-                    <span className="preview-open">
-                      <ArrowUpRight size={21} />
-                    </span>
-                  </Link>
-                  <div className="project-card-info">
-                    <div className="project-title-row">
-                      <Link href={`/r/${project.shareToken}`}>
-                        <h2>{project.name}</h2>
-                      </Link>
-                      <button
-                        className="icon-button"
-                        aria-label={t("copyProjectLink", { name: project.name })}
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(
-                              `${window.location.origin}/r/${project.shareToken}`,
-                            );
-                            setCopiedId(project.id);
-                            setTimeout(() => setCopiedId(""), 2000);
-                          } catch {
-                            setError(t("copyError"));
+                    <div
+                      className={`project-preview preview-${project.type} preview-color-${index % 4}`}
+                      aria-hidden="true"
+                    >
+                      <span className="project-type-badge">
+                        {project.type === "website" ? <Globe size={13} /> : <FileText size={13} />}
+                        {project.type === "website" ? t("websiteBadge") : "PDF"}
+                      </span>
+                      <ProjectCover project={project} />
+                      <span className="preview-open">
+                        <ArrowUpRight size={18} />
+                      </span>
+                    </div>
+                    <div className="project-card-info">
+                      <div className="project-title-row">
+                        <h2>
+                          <Link
+                            className="project-card-link"
+                            href={`/r/${project.shareToken}`}
+                            aria-label={t("openProject", { name: project.name })}
+                          >
+                            {project.name}
+                          </Link>
+                        </h2>
+                        <Tooltip
+                          content={
+                            copiedId === project.id
+                              ? t("linkCopied")
+                              : t("copyProjectLink", { name: project.name })
                           }
-                        }}
-                      >
-                        {copiedId === project.id ? <Check size={16} /> : <Copy size={16} />}
-                      </button>
-                    </div>
-                    <div className="project-card-footer">
-                      <span
-                        className={
-                          project.commentCount - project.resolvedCount
-                            ? "feedback-count"
-                            : "feedback-count muted"
-                        }
-                      >
-                        <MessageCircle size={14} />
-                        {t("pendingComments", {
-                          count: project.commentCount - project.resolvedCount,
-                        })}
-                      </span>
-                      {project.resolvedCount > 0 && (
-                        <span className="resolved-count">
-                          <Check size={13} />
-                          {project.resolvedCount}
+                          asChild
+                        >
+                          <button
+                            className="icon-button"
+                            aria-label={t("copyProjectLink", { name: project.name })}
+                            onClick={() => void copyLink(project)}
+                          >
+                            {copiedId === project.id ? (
+                              <Check size={16} aria-hidden="true" />
+                            ) : (
+                              <Copy size={16} aria-hidden="true" />
+                            )}
+                          </button>
+                        </Tooltip>
+                      </div>
+                      <p className="project-origin">
+                        <span className="sr-only">
+                          {project.type === "website" ? t("websiteBadge") : t("pdf")}
+                          {origin ? " · " : ""}
                         </span>
-                      )}
-                      <span className="project-date">
-                        {relativeDate(project.updatedAt, locale)}
-                      </span>
+                        {origin}
+                      </p>
+                      <div className="project-card-footer">
+                        <span className={pending ? "feedback-count" : "feedback-count muted"}>
+                          <MessageCircle size={15} aria-hidden="true" />
+                          {pending
+                            ? t("pendingComments", { count: pending })
+                            : project.commentCount
+                              ? t("allResolved")
+                              : t("noComments")}
+                        </span>
+                        {project.resolvedCount > 0 && (
+                          <span
+                            className="resolved-count"
+                            aria-label={t("resolvedCount", { count: project.resolvedCount })}
+                          >
+                            <Check size={14} aria-hidden="true" />
+                            {project.resolvedCount}
+                          </span>
+                        )}
+                        <time className="project-date" dateTime={project.updatedAt}>
+                          {relativeDate(project.updatedAt, locale)}
+                        </time>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           ) : (
             <div className="projects-empty">
-              <div className="empty-illustration">
+              <div className="empty-illustration" aria-hidden="true">
                 <div className="empty-sheet">
                   <span />
                   <span />
                   <span />
                 </div>
                 <span className="empty-pin">1</span>
-                <MessageCircle size={21} />
+                <MessageCircle size={22} />
               </div>
               <h2>
-                {query
+                {emptyState === "search"
                   ? t("searchEmpty")
-                  : view === "archived"
+                  : emptyState === "archive"
                     ? t("archiveEmpty")
-                    : filter !== "all"
+                    : emptyState === "filter"
                       ? t("filterEmpty")
                       : t("empty")}
               </h2>
-              <p>{query ? t("searchEmptyHelp") : t("emptyHelp")}</p>
-              <button className="button primary" onClick={() => setModal(true)}>
-                <Plus size={17} />
-                {t("addProject")}
-              </button>
-              {!query && view === "active" && (
-                <button className="text-button demo-button" disabled={demoPending} onClick={demo}>
-                  {demoPending ? (
-                    <Spinner label={t("preparing")} />
-                  ) : (
-                    <>
-                      <Sparkles size={15} />
-                      {t("tryExample")}
-                      <ArrowRight size={14} />
-                    </>
-                  )}
-                </button>
-              )}
+              <p>
+                {emptyState === "search"
+                  ? t("searchEmptyHelp")
+                  : emptyState === "archive"
+                    ? t("archiveEmptyHelp")
+                    : t("emptyHelp")}
+              </p>
+              <div className="projects-empty-actions">
+                {emptyState === "search" ? (
+                  <button
+                    className="button secondary"
+                    onClick={() => {
+                      setQuery("");
+                      searchInput.current?.focus();
+                    }}
+                  >
+                    <X size={16} aria-hidden="true" />
+                    {t("clearSearch")}
+                  </button>
+                ) : emptyState === "archive" ? null : (
+                  <button className="button primary" onClick={() => setModal(true)}>
+                    <Plus size={17} aria-hidden="true" />
+                    {t("addProject")}
+                  </button>
+                )}
+                {emptyState === "empty" && (
+                  <button className="button ghost" disabled={demoPending} onClick={demo}>
+                    {demoPending ? (
+                      <Spinner label={t("preparing")} />
+                    ) : (
+                      <>
+                        <Sparkles size={16} aria-hidden="true" />
+                        {t("tryExample")}
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
           )}
           <footer className="dashboard-footer">
@@ -625,29 +773,29 @@ function WorkspaceDashboard({
       )}
       {help && (
         <Modal title={t("guideTitle")} onClose={() => setHelp(false)}>
-          <div className="guide-steps">
-            <div>
-              <b>01</b>
+          <ol className="guide-steps">
+            <li>
+              <b aria-hidden="true">1</b>
               <section>
-                <h3>{t("guideAddTitle")} </h3>
-                <p>{t("guideAdd")} </p>
+                <h3>{t("guideAddTitle")}</h3>
+                <p>{t("guideAdd")}</p>
               </section>
-            </div>
-            <div>
-              <b>02</b>
+            </li>
+            <li>
+              <b aria-hidden="true">2</b>
               <section>
-                <h3>{t("guideShareTitle")} </h3>
+                <h3>{t("guideShareTitle")}</h3>
                 <p>{t("guideShare")}</p>
               </section>
-            </div>
-            <div>
-              <b>03</b>
+            </li>
+            <li>
+              <b aria-hidden="true">3</b>
               <section>
-                <h3>{t("guideCommentTitle")} </h3>
+                <h3>{t("guideCommentTitle")}</h3>
                 <p>{t("guideComment")}</p>
               </section>
-            </div>
-          </div>
+            </li>
+          </ol>
           <button
             className="button primary full"
             onClick={() => {
@@ -656,7 +804,7 @@ function WorkspaceDashboard({
             }}
           >
             {t("addProject")}
-            <ArrowRight size={16} />
+            <ArrowRight size={16} aria-hidden="true" />
           </button>
         </Modal>
       )}

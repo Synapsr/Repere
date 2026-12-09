@@ -130,7 +130,6 @@ test("projects retain automatic website and first-page PDF covers, with a revers
     const pdfImage = `/api/projects/${pdf.id}/cover`;
     const firstPage = await (await api.get(pdfImage)).body();
     await pixel(firstPage, [219, 41, 61]);
-    await page.locator("details.review-options summary").click();
     await page.getByLabel("Numéro de page PDF", { exact: true }).fill("2");
     await expect(page.locator(".pdf-page")).toHaveAttribute("aria-busy", "false");
     expect(hash(await (await api.get(pdfImage)).body())).toBe(hash(firstPage));

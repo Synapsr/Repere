@@ -361,7 +361,7 @@ test("a PDF renders two pages and retains a precise point when changing pages an
   try {
     await page.goto("/");
     await page.getByRole("button", { name: "Nouveau projet", exact: true }).click();
-    await page.getByRole("button", { name: /Document PDF/ }).click();
+    await page.getByRole("radio", { name: /Document PDF/ }).check();
     await page
       .getByLabel("Nom du projet", { exact: true })
       .fill(`Document review ${testInfo.project.name}`);
@@ -375,22 +375,21 @@ test("a PDF renders two pages and retains a precise point when changing pages an
     await expect(page.getByText("Chargement du document…", { exact: true })).not.toBeVisible({
       timeout: 30_000,
     });
-    await projectOptions(page, true);
+    // PDF pagination and zoom stay visible below the document.
     await expect(page.getByRole("button", { name: "Page PDF suivante" })).toBeEnabled();
     await page.getByRole("button", { name: "Page PDF suivante" }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.getByText("Chargement du document…", { exact: true })).not.toBeVisible();
-    await projectOptions(page, false);
     await page.getByRole("button", { name: "Commenter", exact: true }).click();
     await page.getByLabel("PDF, page 2", { exact: true }).click({ position: { x: 180, y: 160 } });
+    await expect(page.locator(".pdf-page .annotation-pin.is-draft")).toBeVisible();
     await page.getByLabel("Votre commentaire").fill("Ajuster cette zone sur la deuxième page.");
     await publishComment(page, "Publier", "Ajuster cette zone sur la deuxième page.");
     await expect(page.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible();
-    await projectOptions(page, true);
+    await expect(page.locator(".pdf-page .annotation-pin.is-draft")).toHaveCount(0);
     await page.getByRole("button", { name: "Page PDF précédente" }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("1");
     await expect(page.getByRole("button", { name: "Retour 1", exact: true })).not.toBeVisible();
-    await projectOptions(page, false);
     await page.getByRole("button", { name: "Ouvrir le retour 1", exact: true }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible();
@@ -424,7 +423,6 @@ test("a PDF renders two pages and retains a precise point when changing pages an
       (element as HTMLElement & { renderObserver?: MutationObserver }).renderObserver = observer;
     });
     await page.getByRole("button", { name: "Ouvrir le retour 1", exact: true }).click();
-    await projectOptions(page, true);
     await page.getByLabel("Numéro de page PDF").fill("02");
     await expect(pdfPage).toHaveAttribute("aria-busy", "false");
     await expect(page.locator(".pdf-loading")).toBeHidden();
@@ -445,12 +443,10 @@ test("a PDF renders two pages and retains a precise point when changing pages an
         };
       }),
     ).toEqual({ bitmapChanges: 0, loadingChanges: 0 });
-    await projectOptions(page, true);
     await page.getByRole("button", { name: "Agrandir le PDF" }).click();
     await expect(page.getByText("125 %", { exact: true })).toBeVisible();
     expect(await pin.getAttribute("style")).toBe(beforeZoom);
     await page.reload();
-    await projectOptions(page, false);
     await page.getByRole("button", { name: "Ouvrir le retour 1", exact: true }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.getByRole("button", { name: "Retour 1", exact: true })).toBeVisible();
@@ -562,7 +558,6 @@ test("archived projects retain owner-readable feedback and PDFs without starting
       timeout: 30_000,
     });
     await expect(page.getByRole("button", { name: "Commenter", exact: true })).toBeDisabled();
-    await projectOptions(page, true);
     await page.getByRole("button", { name: "Page PDF suivante" }).click();
     await expect(page.getByLabel("Numéro de page PDF")).toHaveValue("2");
     await expect(page.getByLabel("PDF, page 2", { exact: true })).toBeVisible();
